@@ -2,7 +2,7 @@ name: nematheque
 
 services:
   app:
-    image: ghcr.io/eric-philippe/nematheque:${NEMATHEQUE_VERSION:-latest}
+    image: ghcr.io/eric-wahl/nematheque:${NEMATHEQUE_VERSION:-latest}
     build: . # only used with --build, or when the image cannot be pulled
     restart: unless-stopped
     depends_on:
