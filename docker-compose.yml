@@ -1,0 +1,36 @@
+name: nematheque
+
+services:
+  app:
+    image: ghcr.io/eric-philippe/nematheque:${NEMATHEQUE_VERSION:-latest}
+    build: . # only used with --build, or when the image cannot be pulled
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://nematheque:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/nematheque?sslmode=disable
+      NEMATHEQUE_TRUST_PROXY: ${NEMATHEQUE_TRUST_PROXY:-false}
+    ports:
+      - "${NEMATHEQUE_PORT:-8080}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nematheque
+      POSTGRES_DB: nematheque
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nematheque -d nematheque"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  db:

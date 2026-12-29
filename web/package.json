@@ -1,0 +1,21 @@
+{
+  "name": "nematheque-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "@preact/signals": "^2.12.0",
+    "lucide-preact": "^1.96.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "swagger-ui-dist": "^5.36.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

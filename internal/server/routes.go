@@ -1,0 +1,74 @@
+package server
+
+import "nematheque/internal/catalog"
+
+// routes is the whole API. The OpenAPI document is generated from it.
+func (s *Server) routes() []route {
+	return []route{
+		{"GET", "/instance", "Instance", "Server status", "", public, nil, nil, Instance{}, (*call).instance},
+		{"POST", "/setup/check", "Instance", "Check the setup code", "Only on a new server.", public, nil, SetupCheck{}, nil, (*call).setupCheck},
+		{"POST", "/setup", "Instance", "Create the admin account and settings", "Only on a new server.", public, nil, SetupInput{}, User{}, (*call).setup},
+
+		{"POST", "/auth/login", "Account", "Sign in", "Sets a session cookie.", public, nil, Credentials{}, User{}, (*call).login},
+		{"POST", "/auth/register", "Account", "Create an account", "Only when registration is open.", public, nil, Credentials{}, User{}, (*call).register},
+		{"POST", "/auth/logout", "Account", "Sign out", "", public, nil, nil, nil, (*call).logout},
+		{"GET", "/me", "Account", "Current user", "", account, nil, nil, User{}, func(c *call) (any, error) { return c.user, nil }},
+		{"POST", "/me/password", "Account", "Change the password", "Signs out every other session.", session, nil, PasswordChange{}, nil, (*call).changePassword},
+		{"POST", "/me/logout-everywhere", "Account", "Sign out every other session", "", session, nil, nil, nil, (*call).logoutEverywhere},
+		{"GET", "/me/tokens", "Account", "List API tokens", "", session, nil, nil, []Token{}, (*call).listTokens},
+		{"POST", "/me/tokens", "Account", "Create an API token", "The secret is only returned once.", session, nil, TokenInput{}, Token{}, (*call).createToken},
+		{"DELETE", "/me/tokens/{id}", "Account", "Revoke an API token", "", session, nil, nil, nil, (*call).deleteToken},
+
+		{"GET", "/spools", "Inventory", "List spools", "", account, nil, nil, []Spool{}, (*call).listSpools},
+		{"POST", "/spools", "Inventory", "Add spools", "", account, nil, SpoolInput{}, []Spool{}, (*call).createSpools},
+		{"GET", "/spools/{id}", "Inventory", "Get a spool", "", account, nil, nil, Spool{}, (*call).getSpool},
+		{"PATCH", "/spools/{id}", "Inventory", "Edit a spool", "Only the fields you send change.", account, nil, SpoolPatch{}, Spool{}, (*call).updateSpool},
+		{"DELETE", "/spools/{id}", "Inventory", "Delete a spool", "", account, nil, nil, nil, (*call).deleteSpool},
+		{"POST", "/spools/{id}/weigh", "Inventory", "Set the remaining weight from a scale", "Send the reading with the spool on the scale; the empty spool weight is subtracted.", account, nil, Weighing{}, Spool{}, (*call).weighSpool},
+		{"PUT", "/spools/{id}/slot", "Inventory", "Place a spool in a rack", "If the slot is taken the two spools trade places. Returns every spool that moved.", account, nil, SlotInput{}, []Spool{}, (*call).placeSpool},
+		{"POST", "/spools/bulk", "Inventory", "Change several spools at once", "", account, nil, BulkInput{}, nil, (*call).bulkSpools},
+		{"POST", "/prints", "Inventory", "Log a print", "Deducts the weight from each spool. The print itself is not stored.", account, nil, PrintInput{}, []Spool{}, (*call).logPrint},
+
+		{"GET", "/racks", "Racks", "List racks", "", account, nil, nil, []Rack{}, (*call).listRacks},
+		{"POST", "/racks", "Racks", "Add a rack", "", account, nil, RackInput{}, Rack{}, (*call).createRack},
+		{"PUT", "/racks/{id}", "Racks", "Rename or resize a rack", "Spools that no longer fit move to the first free slots.", account, nil, RackInput{}, Rack{}, (*call).updateRack},
+		{"DELETE", "/racks/{id}", "Racks", "Delete a rack", "Its spools stay in the inventory.", account, nil, nil, nil, (*call).deleteRack},
+
+		{"GET", "/wishlist", "Wishlist", "List wishes", "", account, nil, nil, []Wish{}, (*call).listWishes},
+		{"POST", "/wishlist", "Wishlist", "Add a wish", "Adding the same filament again raises its quantity.", account, nil, WishInput{}, Wish{}, (*call).createWish},
+		{"PATCH", "/wishlist/{id}", "Wishlist", "Edit a wish", "", account, nil, WishPatch{}, Wish{}, (*call).updateWish},
+		{"DELETE", "/wishlist/{id}", "Wishlist", "Delete a wish", "", account, nil, nil, nil, (*call).deleteWish},
+		{"POST", "/wishlist/{id}/receive", "Wishlist", "Move a bought wish to the inventory", "", account, nil, ReceiveInput{}, []Spool{}, (*call).receiveWish},
+
+		{"GET", "/catalog", "Catalog", "Search the catalog", "", account, []param{
+			{"q", "string", "Words to match in the brand, type, color and finish"},
+			{"material", "string", "Comma separated, for example PLA,PETG"},
+			{"brand", "string", "Comma separated"},
+			{"finish", "string", "Comma separated, for example silk,matte"},
+			{"family", "string", "Comma separated color families, for example red,blue"},
+			{"near", "string", "Hex color without #. Sorts by closest color"},
+			{"sort", "string", "brand (default) or color"},
+			{"discontinued", "boolean", "Include discontinued filaments"},
+			{"limit", "integer", "1 to 200, default 60"},
+			{"offset", "integer", "Default 0"},
+		}, nil, CatalogPage{}, (*call).searchCatalog},
+		{"GET", "/catalog/facets", "Catalog", "Values to filter the catalog by", "", account, nil, nil, Facets{}, (*call).facets},
+		{"GET", "/catalog/{id}", "Catalog", "Get a filament", "", account, nil, nil, Filament{}, (*call).getCatalogFilament},
+		{"POST", "/catalog", "Catalog", "Add a filament", "Admin only.", admin, nil, catalog.Filament{}, Filament{}, (*call).createFilament},
+		{"PUT", "/catalog/{id}", "Catalog", "Edit a filament", "Admin only. Catalog updates never overwrite an edited filament.", admin, nil, catalog.Filament{}, Filament{}, (*call).updateFilament},
+		{"DELETE", "/catalog/{id}", "Catalog", "Remove a filament", "Admin only. Spools that use it are kept.", admin, nil, nil, nil, (*call).deleteFilament},
+		{"POST", "/catalog/sync", "Catalog", "Download the latest catalog", "Admin only.", admin, nil, nil, SyncResult{}, (*call).syncCatalog},
+
+		{"GET", "/shares", "Sharing", "List share links", "", account, nil, nil, []Share{}, (*call).listShares},
+		{"POST", "/shares", "Sharing", "Share a selection of spools", "", account, nil, ShareInput{}, Share{}, (*call).createShare},
+		{"DELETE", "/shares/{id}", "Sharing", "Delete a share link", "", account, nil, nil, nil, (*call).deleteShare},
+		{"GET", "/public/shares/{token}", "Sharing", "Read a shared selection", "No account needed.", public, nil, nil, PublicShare{}, (*call).viewShare},
+
+		{"GET", "/admin/settings", "Administration", "Read server settings", "", admin, nil, nil, Settings{}, (*call).getSettings},
+		{"PATCH", "/admin/settings", "Administration", "Change server settings", "", admin, nil, SettingsInput{}, Settings{}, (*call).updateSettings},
+		{"GET", "/admin/users", "Administration", "List users", "", admin, nil, nil, []User{}, (*call).listUsers},
+		{"POST", "/admin/users", "Administration", "Add a user", "", admin, nil, Credentials{}, User{}, (*call).adminCreateUser},
+		{"PATCH", "/admin/users/{id}", "Administration", "Change a user's role, access or password", "", admin, nil, UserPatch{}, User{}, (*call).updateUser},
+		{"DELETE", "/admin/users/{id}", "Administration", "Delete a user and all their data", "", admin, nil, nil, nil, (*call).deleteUser},
+	}
+}
