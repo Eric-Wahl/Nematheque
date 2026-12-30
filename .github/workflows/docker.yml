@@ -4,6 +4,17 @@ on:
   push:
     branches: [main]
     tags: ["v*.*.*"]
+    # Only what ends up in the image. GitHub ignores this list for tags, so a
+    # release is always built.
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - internal/**
+      - web/**
+      - Dockerfile
+      - .dockerignore
+      - .github/workflows/docker.yml
   workflow_dispatch:
 
 concurrency:

@@ -26,8 +26,6 @@ Put a password in `.env` (`openssl rand -hex 24` makes a good one), then start:
 docker compose up -d
 ```
 
-If the image is private, sign in once before that with a GitHub token (classic) that has the `read:packages` scope: `docker login ghcr.io -u <github user>`.
-
 To build from source instead, clone the repository and run `docker compose up -d --build`.
 
 Open `http://<your server>:8080`. The setup asks for a code, so that nobody else can claim a new server first. It is in the logs:
@@ -50,12 +48,22 @@ Installing the app on a phone, the copy button and the system share menu all nee
 
 ## Configuration
 
-| Variable                 | Default  |                                                                   |
-| ------------------------ | -------- | ----------------------------------------------------------------- |
-| `DATABASE_URL`           | required | PostgreSQL connection string. Set for you by `docker-compose.yml` |
-| `NEMATHEQUE_ADDR`        | `:8080`  | Listen address                                                    |
-| `NEMATHEQUE_TRUST_PROXY` | `false`  | Read the visitor address from `X-Forwarded-For`                   |
-| `NEMATHEQUE_SETUP_CODE`  | random   | Choose the setup code yourself                                    |
+Set these in `.env`, next to `docker-compose.yml`:
+
+| Variable                 | Default  |                                                                                                    |
+| ------------------------ | -------- | -------------------------------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD`      | required | Database password. Letters and digits only. It is only read when the database is first created     |
+| `NEMATHEQUE_VERSION`     | `latest` | Image tag to run: `latest`, an exact version such as `1.0.0`, or `edge`. See [Releases](#releases) |
+| `NEMATHEQUE_PORT`        | `8080`   | Port on the host                                                                                   |
+| `NEMATHEQUE_TRUST_PROXY` | `false`  | Read the visitor address from `X-Forwarded-For`                                                    |
+
+The app itself also reads these. To change them, add them under `environment` in `docker-compose.yml`:
+
+| Variable                | Default  |                                                                   |
+| ----------------------- | -------- | ----------------------------------------------------------------- |
+| `DATABASE_URL`          | required | PostgreSQL connection string. Set for you by `docker-compose.yml` |
+| `NEMATHEQUE_ADDR`       | `:8080`  | Listen address                                                    |
+| `NEMATHEQUE_SETUP_CODE` | random   | Choose the setup code yourself                                    |
 
 To use a PostgreSQL server you already run, remove the `db` service and set `DATABASE_URL`.
 
@@ -91,6 +99,7 @@ Refresh the filament data: Settings, Catalog, "Update the catalog". Entries edit
 
 Create a token in Settings and send it as `Authorization: Bearer nmt_...`. A token is read-only or read and write, and can never manage accounts or the server.
 
+For example,
 A connected scale only needs one call. `gross_g` is what the scale reads with the spool on it:
 
 ```bash
