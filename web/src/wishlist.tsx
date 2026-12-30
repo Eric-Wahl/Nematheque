@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { ExternalLink, PackageCheck, Trash2 } from 'lucide-preact'
 import { api, type Spool, type Wish } from './api'
-import { attempt, close, go, maker, open, putSpools, refresh, setWishes, smooth, title, toast, wishes } from './store'
+import { attempt, CURRENCY, close, go, maker, money, num, open, putSpools, refresh, setWishes, smooth, title, toast, wishes } from './store'
 import { Btn, Empty, Sheet, Skeletons, Spin, Stepper, Text, Toggle, useBusy } from './ui'
 import { PrintSettings } from './spool'
 
@@ -14,11 +14,23 @@ export async function receive(w: Wish, quantity = w.quantity) {
 
 export function Wishlist() {
   const list = wishes.value?.slice().sort((a, b) => b.priority - a.priority || b.id - a.id)
+  const priced = list?.filter((w) => w.price !== null) ?? []
+  const count = (l: Wish[]) => l.reduce((n, w) => n + w.quantity, 0)
+  const without = count(list ?? []) - count(priced)
   return (
     <main class="page">
       <div class="top">
         <h1>Wishlist</h1>
       </div>
+      {!!priced.length && (
+        <p class="total">
+          <strong>{money(priced.reduce((n, w) => n + w.price! * w.quantity, 0))}</strong>
+          <small>
+            {count(priced)} {count(priced) === 1 ? 'spool' : 'spools'}
+            {without > 0 && `, plus ${without} without a price`}
+          </small>
+        </p>
+      )}
       {!list ? (
         <div class="cards">
           <Skeletons n={5} />
@@ -38,10 +50,13 @@ export function Wishlist() {
               <div class="info">
                 <div class="line">
                   <strong>{title(w)}</strong>
-                  {w.quantity > 1 && <span class="left">{w.quantity} spools</span>}
+                  {w.price !== null && <span class="left">{money(w.price * w.quantity)}</span>}
                 </div>
                 <div class="line sub">
-                  <span>{[w.color_name, maker(w)].filter(Boolean).join(', ')}</span>
+                  <span>
+                    {w.quantity > 1 && `${w.quantity} × `}
+                    {[w.color_name, maker(w)].filter(Boolean).join(', ')}
+                  </span>
                   {w.priority > 0 && <span class="tag">Soon</span>}
                 </div>
               </div>
@@ -61,13 +76,16 @@ export function WishSheet({ id }: { id: number }) {
   const [quantity, setQuantity] = useState(w?.quantity ?? 1)
   const [soon, setSoon] = useState(!!w?.priority)
   const [url, setUrl] = useState(w?.url ?? '')
+  const [price, setPrice] = useState(w?.price == null ? '' : String(w.price))
   const [notes, setNotes] = useState(w?.notes ?? '')
   const [busy, run] = useBusy()
   if (!w) return <Sheet title="Wish" side><p class="hint">This is no longer on your list.</p></Sheet>
+  const badPrice = price.trim() !== '' && !(num(price) >= 0)
   const save = (e: Event) => {
     e.preventDefault()
+    if (badPrice) return
     run(async () => {
-      const n = await api<Wish>('PATCH', `/wishlist/${w.id}`, { quantity, priority: soon ? 1 : 0, url, notes })
+      const n = await api<Wish>('PATCH', `/wishlist/${w.id}`, { quantity, priority: soon ? 1 : 0, url, notes, price: price.trim() ? num(price) : null })
       setWishes((l) => l.map((x) => (x.id === n.id ? n : x)))
       await close()
     })
@@ -89,7 +107,7 @@ export function WishSheet({ id }: { id: number }) {
           >
             <PackageCheck /> Got it
           </Btn>
-          <Btn kind="main" class="grow" type="submit" form="wish" busy={busy}>
+          <Btn kind="main" class="grow" type="submit" form="wish" busy={busy} disabled={badPrice}>
             Save
           </Btn>
         </>
@@ -108,7 +126,10 @@ export function WishSheet({ id }: { id: number }) {
         </div>
       </div>
       <form id="wish" onSubmit={save}>
-        <Stepper label="Spools" value={quantity} onValue={setQuantity} />
+        <div class="two">
+          <Stepper label="Spools" value={quantity} onValue={setQuantity} />
+          <Text label="Price per spool" unit={CURRENCY.symbol} inputMode="decimal" value={price} onValue={setPrice} placeholder="Optional" />
+        </div>
         <Toggle label="Needed soon" hint="Kept at the top of the list." on={soon} onChange={setSoon} />
         <Text label="Shop link" type="url" inputMode="url" value={url} onValue={setUrl} placeholder="https://" maxLength={1000} />
         <div class="field">

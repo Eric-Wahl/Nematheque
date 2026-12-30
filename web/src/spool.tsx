@@ -71,10 +71,13 @@ function WeightForm({ s, done }: { s: Spool; done: () => void }) {
         ]}
       />
       {mode === 'scale' ? (
-        <div class="two">
-          <Text label="Scale reading" unit="g" inputMode="decimal" value={gross} onValue={setGross} autofocus />
-          <Text label="Empty spool" unit="g" inputMode="decimal" value={tare} onValue={setTare} />
-        </div>
+        <>
+          <div class="two">
+            <Text label="Scale reading" unit="g" inputMode="decimal" value={gross} onValue={setGross} autofocus />
+            <Text label="Empty spool" unit="g" inputMode="decimal" value={tare} onValue={setTare} />
+          </div>
+          {s.spool_g_auto && <p class="hint">{s.spool_g} g is the usual empty spool for this filament. Change it if yours is on another one.</p>}
+        </>
       ) : (
         <Text label="Filament left" unit="g" inputMode="decimal" value={left} onValue={setLeft} placeholder={String(s.remaining_g)} />
       )}
@@ -98,7 +101,9 @@ function EditForm({ s, done }: { s: Spool; done: () => void }) {
   const save = (e: Event) => {
     e.preventDefault()
     run(async () => {
-      const body: Record<string, unknown> = { label, initial_g: num(initial), spool_g: tare.trim() ? Math.round(num(tare)) : null }
+      const body: Record<string, unknown> = { label, initial_g: num(initial) }
+      // An untouched automatic weight stays automatic, so it follows later corrections.
+      if (tare !== (s.spool_g ? String(s.spool_g) : '')) body.spool_g = tare.trim() ? Math.round(num(tare)) : null
       if (name !== s.color_name) body.color_name = name
       if (hex !== s.colors[0].toLowerCase()) body.color_hex = hex
       await patchSpool(s.id, body)
@@ -261,7 +266,7 @@ export function SpoolSheet({ id }: { id: number }) {
           type="button"
           onClick={() =>
             attempt(async () => {
-              const [n] = await api<Spool[]>('POST', '/spools', { ...againBody(s), initial_g: s.initial_g, spool_g: s.spool_g })
+              const [n] = await api<Spool[]>('POST', '/spools', { ...againBody(s), initial_g: s.initial_g, spool_g: s.spool_g_auto ? null : s.spool_g })
               putSpools([n])
               await close()
               toast(`Another ${title(s)} ${s.color_name} added`)

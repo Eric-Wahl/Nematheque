@@ -57,6 +57,9 @@ nav a[aria-current] { color: var(--text); }
 .chips > * { flex: none; }
 .summary { display: flex; align-items: center; gap: 14px; min-height: 40px; margin-top: 6px; font-size: 14px; color: var(--faint); }
 .summary i { flex: 1; }
+.total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 4px 0 16px; }
+.total strong { font-size: 34px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.total small { font-size: 14px; color: var(--faint); }
 .group { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 10px; }
 .group::first-letter { text-transform: uppercase; }
 section:first-of-type > .group { margin-top: 4px; }

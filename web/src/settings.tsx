@@ -21,7 +21,12 @@ export function Settings() {
       {isAdmin.value && <Server />}
       {isAdmin.value && <Users />}
       {isAdmin.value && <CatalogUpdate />}
-      <p class="hint">Nêmathèque {instance.value?.version}</p>
+      <p class="hint">
+        Nêmathèque {instance.value?.version}, open source on{' '}
+        <a href="https://github.com/Eric-Wahl/Nematheque" target="_blank" rel="noreferrer">
+          GitHub <ExternalLink />
+        </a>
+      </p>
       <Credit />
     </main>
   )

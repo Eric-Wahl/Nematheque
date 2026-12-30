@@ -26,7 +26,8 @@ type Spool struct {
 	LCH        catalog.LCH `json:"lch"`
 	InitialG   float64     `json:"initial_g"`
 	RemainingG float64     `json:"remaining_g"`
-	SpoolG     *int        `json:"spool_g"` // weight of the empty spool, null when unknown
+	SpoolG     *int        `json:"spool_g"`      // weight of the empty spool, null when unknown
+	SpoolGAuto bool        `json:"spool_g_auto"` // true when spool_g is the usual weight for the brand, not one set on this spool
 	RackID     *int64      `json:"rack_id"`
 	Slot       *int        `json:"slot"` // zero based, row by row from the top left
 	Loaded     bool        `json:"loaded"`
@@ -37,7 +38,7 @@ type Spool struct {
 }
 
 const spoolSelect = `SELECT ` + filamentCols + `, s.id, s.label, s.color_name, s.color_hex, s.initial_g, s.remaining_g, s.spool_g,
-	s.rack_id, s.slot, s.loaded, s.notes, s.created_at, s.updated_at, s.last_used_at
+	s.rack_id, s.slot, s.loaded, s.notes, s.created_at, s.updated_at, s.last_used_at, f.edited
 	FROM spools s JOIN filaments f ON f.id=s.filament_id `
 
 // applyColor resolves the colour chosen on a spool or wish over the catalog one.
@@ -55,15 +56,23 @@ func applyColor(f *Filament, name, hex string) (string, []string, []string, cata
 func scanSpool(r pgx.Row) (*Spool, error) {
 	var sp Spool
 	var hex string
+	var edited bool
 	f, err := scanFilament(r, &sp.ID, &sp.Label, &sp.ColorName, &hex, &sp.InitialG, &sp.RemainingG, &sp.SpoolG,
-		&sp.RackID, &sp.Slot, &sp.Loaded, &sp.Notes, &sp.CreatedAt, &sp.UpdatedAt, &sp.LastUsedAt)
+		&sp.RackID, &sp.Slot, &sp.Loaded, &sp.Notes, &sp.CreatedAt, &sp.UpdatedAt, &sp.LastUsedAt, &edited)
 	if err != nil {
 		return nil, err
 	}
 	sp.Filament = f
 	sp.ColorName, sp.Colors, sp.Families, sp.LCH = applyColor(f, sp.ColorName, hex)
-	if sp.SpoolG == nil && f.SpoolG > 0 {
-		sp.SpoolG = &f.SpoolG
+	if sp.SpoolG == nil {
+		// A catalog entry edited by an admin wins over the brand table, which wins over the imported data.
+		tare := f.SpoolG
+		if usual := catalog.EmptySpool(f.Brand, sp.Label, sp.InitialG); usual > 0 && !(edited && tare > 0) {
+			tare = usual
+		}
+		if tare > 0 {
+			sp.SpoolG, sp.SpoolGAuto = &tare, true
+		}
 	}
 	return &sp, nil
 }
@@ -704,16 +713,17 @@ type Wish struct {
 	Priority  int         `json:"priority"` // 1 when it is wanted soon
 	URL       string      `json:"url"`
 	Notes     string      `json:"notes"`
+	Price     *float64    `json:"price"` // for one spool, null when unknown
 	CreatedAt time.Time   `json:"created_at"`
 }
 
-const wishSelect = `SELECT ` + filamentCols + `, w.id, w.label, w.color_name, w.color_hex, w.quantity, w.priority, w.url, w.notes, w.created_at
+const wishSelect = `SELECT ` + filamentCols + `, w.id, w.label, w.color_name, w.color_hex, w.quantity, w.priority, w.url, w.notes, w.price, w.created_at
 	FROM wishlist w JOIN filaments f ON f.id=w.filament_id `
 
 func scanWish(r pgx.Row, hexOut *string) (*Wish, error) {
 	var w Wish
 	var hex string
-	f, err := scanFilament(r, &w.ID, &w.Label, &w.ColorName, &hex, &w.Quantity, &w.Priority, &w.URL, &w.Notes, &w.CreatedAt)
+	f, err := scanFilament(r, &w.ID, &w.Label, &w.ColorName, &hex, &w.Quantity, &w.Priority, &w.URL, &w.Notes, &w.Price, &w.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -731,14 +741,15 @@ func (c *call) listWishes() (any, error) {
 }
 
 type WishInput struct {
-	FilamentID int64  `json:"filament_id"`
-	Label      string `json:"label"`
-	ColorName  string `json:"color_name"`
-	ColorHex   string `json:"color_hex"`
-	Quantity   int    `json:"quantity"` // default 1
-	Priority   int    `json:"priority"`
-	URL        string `json:"url"`
-	Notes      string `json:"notes"`
+	FilamentID int64    `json:"filament_id"`
+	Label      string   `json:"label"`
+	ColorName  string   `json:"color_name"`
+	ColorHex   string   `json:"color_hex"`
+	Quantity   int      `json:"quantity"` // default 1
+	Priority   int      `json:"priority"`
+	URL        string   `json:"url"`
+	Notes      string   `json:"notes"`
+	Price      *float64 `json:"price"` // for one spool
 }
 
 func (in *WishInput) validate() (err error) {
@@ -750,6 +761,13 @@ func (in *WishInput) validate() (err error) {
 	}
 	if in.Priority < 0 || in.Priority > 1 {
 		return invalid("Priority must be 0 or 1")
+	}
+	if in.Price != nil {
+		if *in.Price < 0 || *in.Price > 100_000 {
+			return invalid("Price must be between 0 and 100000")
+		}
+		cents := math.Round(*in.Price*100) / 100
+		in.Price = &cents
 	}
 	if in.Label, err = text("Name", in.Label, 0, 80); err != nil {
 		return err
@@ -783,11 +801,11 @@ func (c *call) createWish() (any, error) {
 	}
 	var id int64
 	// Wishing for the same thing twice means wanting one more.
-	err := c.s.db.QueryRow(c.ctx(), `UPDATE wishlist SET quantity=least(50,quantity+$1) WHERE id=(SELECT id FROM wishlist WHERE user_id=$2 AND filament_id=$3 AND label=$4 AND color_hex=$5 LIMIT 1) RETURNING id`,
-		in.Quantity, c.user.ID, in.FilamentID, in.Label, in.ColorHex).Scan(&id)
+	err := c.s.db.QueryRow(c.ctx(), `UPDATE wishlist SET quantity=least(50,quantity+$1), price=coalesce($6,price) WHERE id=(SELECT id FROM wishlist WHERE user_id=$2 AND filament_id=$3 AND label=$4 AND color_hex=$5 LIMIT 1) RETURNING id`,
+		in.Quantity, c.user.ID, in.FilamentID, in.Label, in.ColorHex, in.Price).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = c.s.db.QueryRow(c.ctx(), `INSERT INTO wishlist(user_id,filament_id,label,color_name,color_hex,quantity,priority,url,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-			c.user.ID, in.FilamentID, in.Label, in.ColorName, in.ColorHex, in.Quantity, in.Priority, in.URL, in.Notes).Scan(&id)
+		err = c.s.db.QueryRow(c.ctx(), `INSERT INTO wishlist(user_id,filament_id,label,color_name,color_hex,quantity,priority,url,notes,price) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+			c.user.ID, in.FilamentID, in.Label, in.ColorName, in.ColorHex, in.Quantity, in.Priority, in.URL, in.Notes, in.Price).Scan(&id)
 	}
 	if err != nil {
 		return nil, err
@@ -796,10 +814,11 @@ func (c *call) createWish() (any, error) {
 }
 
 type WishPatch struct {
-	Quantity *int    `json:"quantity"`
-	Priority *int    `json:"priority"`
-	URL      *string `json:"url"`
-	Notes    *string `json:"notes"`
+	Quantity *int         `json:"quantity"`
+	Priority *int         `json:"priority"`
+	URL      *string      `json:"url"`
+	Notes    *string      `json:"notes"`
+	Price    Opt[float64] `json:"price"` // null removes it
 }
 
 func (c *call) updateWish() (any, error) {
@@ -815,7 +834,7 @@ func (c *call) updateWish() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := WishInput{Quantity: w.Quantity, Priority: w.Priority, URL: w.URL, Notes: w.Notes}
+	in := WishInput{Quantity: w.Quantity, Priority: w.Priority, URL: w.URL, Notes: w.Notes, Price: w.Price}
 	if p.Quantity != nil {
 		if in.Quantity = *p.Quantity; in.Quantity == 0 {
 			return nil, invalid("Quantity must be between 1 and 50")
@@ -830,13 +849,19 @@ func (c *call) updateWish() (any, error) {
 	if p.Notes != nil {
 		in.Notes = *p.Notes
 	}
+	if p.Price.Set {
+		in.Price = nil
+		if !p.Price.Null {
+			in.Price = &p.Price.V
+		}
+	}
 	if err := in.validate(); err != nil {
 		return nil, err
 	}
-	if err := mustAffect(c.s.db.Exec(c.ctx(), `UPDATE wishlist SET quantity=$1,priority=$2,url=$3,notes=$4 WHERE id=$5 AND user_id=$6`, in.Quantity, in.Priority, in.URL, in.Notes, id, c.user.ID)); err != nil {
+	if err := mustAffect(c.s.db.Exec(c.ctx(), `UPDATE wishlist SET quantity=$1,priority=$2,url=$3,notes=$4,price=$5 WHERE id=$6 AND user_id=$7`, in.Quantity, in.Priority, in.URL, in.Notes, in.Price, id, c.user.ID)); err != nil {
 		return nil, err
 	}
-	w.Quantity, w.Priority, w.URL, w.Notes = in.Quantity, in.Priority, in.URL, in.Notes
+	w.Quantity, w.Priority, w.URL, w.Notes, w.Price = in.Quantity, in.Priority, in.URL, in.Notes, in.Price
 	return w, nil
 }
 

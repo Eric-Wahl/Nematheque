@@ -38,6 +38,7 @@ export type Spool = Tinted & {
   initial_g: number
   remaining_g: number
   spool_g: number | null
+  spool_g_auto: boolean
   rack_id: number | null
   slot: number | null
   loaded: boolean
@@ -47,7 +48,7 @@ export type Spool = Tinted & {
   last_used_at: string | null
 }
 
-export type Wish = Tinted & { id: number; quantity: number; priority: number; url: string; notes: string; created_at: string }
+export type Wish = Tinted & { id: number; quantity: number; priority: number; url: string; notes: string; price: number | null; created_at: string }
 export type Rack = { id: number; name: string; rows: number; cols: number; position: number }
 export type User = { id: number; username: string; role: 'admin' | 'user'; disabled: boolean; created_at: string }
 export type Instance = { version: string; setup_required: boolean; registration_open: boolean }

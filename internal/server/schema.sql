@@ -107,6 +107,8 @@ CREATE TABLE IF NOT EXISTS wishlist (
   notes TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Added later than the table. Price of one spool, null when unknown.
+ALTER TABLE wishlist ADD COLUMN IF NOT EXISTS price DOUBLE PRECISION;
 CREATE INDEX IF NOT EXISTS wishlist_user ON wishlist(user_id);
 CREATE INDEX IF NOT EXISTS wishlist_filament ON wishlist(filament_id);
 

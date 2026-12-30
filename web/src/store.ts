@@ -238,6 +238,8 @@ export const maker = (x: { filament: Filament_ }) => (x.filament.brand === 'Gene
 type Filament_ = import('./api').Filament
 export const g = (n: number) => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10) + ' g'
 export const kg = (n: number) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + ' kg' : g(n))
+export const CURRENCY = { code: 'EUR', symbol: '€' }
+export const money = (n: number) => n.toLocaleString('en', { style: 'currency', currency: CURRENCY.code })
 /** Accepts "12,5" as well as "12.5". Returns NaN when it is not a number. */
 export const num = (s: string) => (s.trim() === '' ? NaN : Number(s.trim().replace(',', '.')))
 

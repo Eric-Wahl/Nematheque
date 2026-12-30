@@ -3,7 +3,7 @@ name: Docker image
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*.*.*"]
   workflow_dispatch:
 
 concurrency:
@@ -29,17 +29,27 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # main gives "latest" and "sha-...". A tag such as v1.2.0 gives "1.2.0" and "1.2".
+      # Release v1.2.0 gives "1.2.0", "1.2" and "latest". A pre-release such as
+      # v1.2.0-beta.1 only gives "1.2.0-beta.1". A push to main gives "edge".
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
-          flavor: latest=false
+          flavor: latest=auto
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,enable={{is_default_branch}}
+            type=edge,branch=main
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+
+      # Shown in Settings: "1.2.0" for a release, "edge-1a2b3c4" otherwise.
+      - id: version
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/*) echo "value=$VERSION" ;;
+            *) echo "value=edge-${GITHUB_SHA::7}" ;;
+          esac >> "$GITHUB_OUTPUT"
 
       - uses: docker/build-push-action@v7
         with:
@@ -48,6 +58,6 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: VERSION=${{ steps.version.outputs.value }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

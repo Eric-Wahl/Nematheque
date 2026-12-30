@@ -50,12 +50,12 @@ Installing the app on a phone, the copy button and the system share menu all nee
 
 ## Configuration
 
-| Variable | Default | |
-| --- | --- | --- |
-| `DATABASE_URL` | required | PostgreSQL connection string. Set for you by `docker-compose.yml` |
-| `NEMATHEQUE_ADDR` | `:8080` | Listen address |
-| `NEMATHEQUE_TRUST_PROXY` | `false` | Read the visitor address from `X-Forwarded-For` |
-| `NEMATHEQUE_SETUP_CODE` | random | Choose the setup code yourself |
+| Variable                 | Default  |                                                                   |
+| ------------------------ | -------- | ----------------------------------------------------------------- |
+| `DATABASE_URL`           | required | PostgreSQL connection string. Set for you by `docker-compose.yml` |
+| `NEMATHEQUE_ADDR`        | `:8080`  | Listen address                                                    |
+| `NEMATHEQUE_TRUST_PROXY` | `false`  | Read the visitor address from `X-Forwarded-For`                   |
+| `NEMATHEQUE_SETUP_CODE`  | random   | Choose the setup code yourself                                    |
 
 To use a PostgreSQL server you already run, remove the `db` service and set `DATABASE_URL`.
 
@@ -113,13 +113,11 @@ DATABASE_URL=postgres://localhost/nematheque go run .
 
 For the interface with live reload, also run `npm run dev` in `web/`. `go run ./cmd/catalog` rebuilds the filament data that ships inside the binary.
 
+Empty spool weights that prefill the weighing form are in `internal/catalog/spoolweights.go`, one line per brand.
+
 ### Releases
 
-GitHub Actions builds the image for amd64 and arm64 and publishes it to `ghcr.io`. Every push to `main` updates `latest`. A version tag publishes that version:
-
-```bash
-git tag v1.0.0 && git push origin v1.0.0
-```
+Versions follow [semantic versioning](https://semver.org): `v1.2.1` for a fix, `v1.3.0` for a feature, `v2.0.0` when an update needs manual work.
 
 ## Credits
 
