@@ -146,7 +146,7 @@ function Card({ s, grid }: { s: Spool; grid?: boolean }) {
   return (
     <div class={`card ${grid ? 'tile' : 'row'} ${sel?.has(s.id) ? 'picked' : ''}`}>
       <button type="button" class="hit" aria-label={`${label}, ${g(s.remaining_g)} left`} aria-pressed={sel ? sel.has(s.id) : undefined} onClick={() => (sel ? toggle(s.id) : open({ kind: 'spool', id: s.id }))} />
-      <Spin colors={s.colors} smooth={smooth(s.filament)} size={grid ? 72 : 44} />
+      <Spin colors={s.colors} finishes={s.filament.finishes} size={grid ? 72 : 44} />
       <div class="info">
         <div class="line">
           <strong>{title(s)}</strong>

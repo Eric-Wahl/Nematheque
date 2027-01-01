@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Copy, Download, Share2, Trash2 } from 'lucide-preact'
 import { api, get, type Share, type SharedItem } from './api'
 import { FAMILY_SWATCH } from './color'
+import { drawFinish } from './finish'
 import { close, g, maker, open, smooth, spools, title as nameOf, toast, type Sheet as SheetT } from './store'
 import { Bar, Btn, Chip, date, Empty, Field, Segmented, Select, Sheet, Skeletons, Spin, Text, Toggle, useBusy } from './ui'
 
@@ -41,9 +42,9 @@ function fitName(c: CanvasRenderingContext2D, text: string, width: number, size:
   return cut()
 }
 
-function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, colors: string[], blend: boolean) {
+function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, colors: string[], finishes: string[]) {
   const circle = (rad: number) => (c.beginPath(), c.arc(x, y, rad, 0, Math.PI * 2))
-  if (colors.length > 1 && blend) {
+  if (colors.length > 1 && smooth({ finishes })) {
     const grad = c.createConicGradient(-Math.PI / 2, x, y)
     ;[...colors, colors[0]].forEach((k, i, a) => grad.addColorStop(i / (a.length - 1), k))
     c.fillStyle = grad
@@ -58,6 +59,7 @@ function disc(c: CanvasRenderingContext2D, x: number, y: number, r: number, colo
       c.arc(x, y, r, -Math.PI / 2 + i * step, -Math.PI / 2 + (i + 1) * step)
       c.fill()
     })
+  drawFinish(c, x, y, r, finishes, colors)
   c.strokeStyle = 'rgba(255,255,255,.22)'
   c.lineWidth = 2
   circle(r - 1)
@@ -109,7 +111,7 @@ function draw(items: SharedItem[], page: number, pages: number, title: string, n
     c.roundRect(x, y, cw, ch, 16)
     c.fill()
     const inner = Math.max(12, (ch - L.dot) / 2 > 26 ? 26 : (ch - L.dot) / 2)
-    disc(c, x + inner + L.dot / 2, y + ch / 2, L.dot / 2, it.colors, smooth(it))
+    disc(c, x + inner + L.dot / 2, y + ch / 2, L.dot / 2, it.colors, it.finishes)
     const tx = x + inner + L.dot + 18
     const right = x + cw - 16
     const lines = density === '12' ? 3 : 2
@@ -423,7 +425,7 @@ export function PublicShare({ token }: { token: string }) {
             {items!.map((i) => (
               <div key={i.number} class="card row">
                 <b class="number">{i.number}</b>
-                <Spin colors={i.colors} smooth={smooth(i)} />
+                <Spin colors={i.colors} finishes={i.finishes} />
                 <div class="info">
                   <div class="line">
                     <strong>{i.color_name}</strong>

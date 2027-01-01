@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { ExternalLink, PackageCheck, Trash2 } from 'lucide-preact'
 import { api, type Spool, type Wish } from './api'
-import { attempt, CURRENCY, close, go, maker, money, num, open, putSpools, refresh, setWishes, smooth, title, toast, wishes } from './store'
+import { attempt, CURRENCY, close, go, maker, money, num, open, putSpools, refresh, setWishes, title, toast, wishes } from './store'
 import { Btn, Empty, Sheet, Skeletons, Spin, Stepper, Text, Toggle, useBusy } from './ui'
 import { PrintSettings } from './spool'
 
@@ -46,7 +46,7 @@ export function Wishlist() {
           {list.map((w) => (
             <div key={w.id} class="card row">
               <button type="button" class="hit" aria-label={`${title(w)}, ${w.color_name}`} onClick={() => open({ kind: 'wish', id: w.id })} />
-              <Spin colors={w.colors} smooth={smooth(w.filament)} />
+              <Spin colors={w.colors} finishes={w.filament.finishes} />
               <div class="info">
                 <div class="line">
                   <strong>{title(w)}</strong>
@@ -114,7 +114,7 @@ export function WishSheet({ id }: { id: number }) {
       }
     >
       <div class="hero">
-        <Spin colors={w.colors} smooth={smooth(w.filament)} size={96} />
+        <Spin colors={w.colors} finishes={w.filament.finishes} size={96} />
         <div>
           <p class="big">{w.color_name}</p>
           <p>{maker(w)}</p>

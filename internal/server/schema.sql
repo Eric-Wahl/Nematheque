@@ -11,6 +11,17 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users (lower(username));
 
+-- Two-factor sign-in, added later than the table. The secrets are encrypted.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret BYTEA; -- null when it is off
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending BYTEA; -- set up, but not proven yet
+ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_step BIGINT NOT NULL DEFAULT 0; -- last code used
+
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  PRIMARY KEY (user_id, code_hash)
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

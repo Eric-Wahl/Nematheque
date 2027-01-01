@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'preact/hooks'
-import { Copy, ExternalLink, RefreshCw, Trash2 } from 'lucide-preact'
-import { api, get, type Token, type User } from './api'
-import { attempt, facets, instance, isAdmin, loadFacets, open, signOut, toast, user } from './store'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { Copy, Download, ExternalLink, RefreshCw, Trash2, Upload } from 'lucide-preact'
+import { api, get, type Export, type ImportResult, type Token, type User } from './api'
+import { attempt, facets, instance, isAdmin, loadFacets, open, racks, refresh, signOut, spools, toast, user, wishes } from './store'
 import { copy, ShareLinks } from './share'
 import { Credit } from './spool'
+import { TwoFactorBlock } from './twofactor'
 import { Btn, date, Segmented, Skeletons, Text, Toggle, useBusy } from './ui'
 
 export function Settings() {
@@ -17,6 +18,7 @@ export function Settings() {
         <h2>Share links</h2>
         <ShareLinks />
       </section>
+      <Backup />
       <Tokens />
       {isAdmin.value && <Server />}
       {isAdmin.value && <Users />}
@@ -81,6 +83,110 @@ function Account() {
             Sign out other devices
           </Btn>
           <Btn onClick={() => attempt(signOut)}>Sign out</Btn>
+        </div>
+      )}
+      <TwoFactorBlock />
+    </section>
+  )
+}
+
+const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+const listed = (parts: string[]) => (parts.length < 2 ? (parts[0] ?? 'nothing') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+const contents = (s: number, r: number, w: number, c = 0) =>
+  listed([s && plural(s, 'spool'), r && plural(r, 'rack'), w && plural(w, 'wish', 'wishes'), c && plural(c, 'catalog entry', 'catalog entries')].filter((x): x is string => !!x))
+
+function Backup() {
+  const picker = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<Export | null>(null)
+  const [mode, setMode] = useState<'add' | 'replace'>('add')
+  const [exporting, runExport] = useBusy()
+  const [importing, runImport] = useBusy()
+  const owned = [spools.value?.length ?? 0, racks.value?.length ?? 0, wishes.value?.length ?? 0] as const
+  const empty = !owned.some(Boolean)
+
+  const save = () =>
+    runExport(async () => {
+      const data = await get<Export>('/export')
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+      a.download = `nematheque-${data.exported_at.slice(0, 10)}.json`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
+    })
+
+  const pick = (f?: File) =>
+    attempt(async () => {
+      if (!f) return
+      const data = await f.text().then(JSON.parse).catch(() => null)
+      if (data?.app !== 'nematheque' || ![data.spools, data.racks, data.wishlist, data.catalog].every(Array.isArray)) throw new Error('This file is not a Nêmathèque export')
+      setMode('add')
+      setFile(data)
+    })
+
+  const load = async () => {
+    const r = await api<ImportResult>('POST', `/import?mode=${mode}`, file)
+    setFile(null)
+    toast(`Imported ${contents(r.spools, r.racks, r.wishes, r.catalog)}` + (r.generic ? `. ${r.generic} not in this catalog, kept as generic` : ''))
+    await Promise.all([refresh(), loadFacets()])
+  }
+
+  return (
+    <section class="block">
+      <h2>Export and import</h2>
+      <p>
+        One file with your spools, racks and wishlist{isAdmin.value && ', and the filaments you added or edited in the catalog'}. Keep it as a backup or move it to another server.
+      </p>
+      <div class="actions">
+        <Btn busy={exporting} onClick={save}>
+          <Download /> Export
+        </Btn>
+        <Btn onClick={() => picker.current!.click()}>
+          <Upload /> Import a file
+        </Btn>
+        <input
+          ref={picker}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => {
+            pick(e.currentTarget.files?.[0])
+            e.currentTarget.value = '' // the same file can be picked again
+          }}
+        />
+      </div>
+      {file && (
+        <div class="panel">
+          <p>
+            Exported on {date(file.exported_at)}: {contents(file.spools.length, file.racks.length, file.wishlist.length, isAdmin.value ? file.catalog.filter((f) => f.edited && !f.hidden).length : 0)}.
+          </p>
+          {!empty && (
+            <>
+              <Segmented
+                label="How to import"
+                value={mode}
+                onValue={setMode}
+                options={[
+                  { value: 'add', label: 'Add to mine' },
+                  { value: 'replace', label: 'Replace mine' },
+                ]}
+              />
+              <p class="hint">{mode === 'add' ? 'Everything you have stays. Importing the same file twice gives you two of each.' : `Deletes your ${contents(...owned)} first. Share links stay, but lose their spools.`}</p>
+            </>
+          )}
+          <div class="actions">
+            <Btn
+              kind="main"
+              busy={importing}
+              onClick={() =>
+                mode === 'replace' && !empty
+                  ? open({ kind: 'confirm', title: 'Replace everything you have?', text: `Your ${contents(...owned)} will be deleted and replaced with the file. This cannot be undone, so export them first if you may need them.`, action: 'Replace', run: load })
+                  : runImport(load)
+              }
+            >
+              Import
+            </Btn>
+            <Btn onClick={() => setFile(null)}>Cancel</Btn>
+          </div>
         </div>
       )}
     </section>
@@ -267,6 +373,7 @@ function Users() {
                 <strong>{u.username}</strong>
                 <small>
                   {u.role === 'admin' ? 'Admin' : 'User'}, since {date(u.created_at)}
+                  {u.two_factor && ', 2FA on'}
                   {u.disabled && ', disabled'}
                 </small>
               </span>
@@ -275,6 +382,23 @@ function Users() {
                   <button type="button" class="link" onClick={() => (setReset(reset === u.id ? null : u.id), setNewPw(''))}>
                     Password
                   </button>
+                  {u.two_factor && (
+                    <button
+                      type="button"
+                      class="link"
+                      onClick={() =>
+                        open({
+                          kind: 'confirm',
+                          title: `Turn off 2FA for ${u.username}?`,
+                          text: 'For someone who lost their phone and recovery codes. Make sure it is really them asking: their password alone will be enough to sign in.',
+                          action: 'Turn off',
+                          run: () => patch(u, { two_factor: false }),
+                        })
+                      }
+                    >
+                      Turn off 2FA
+                    </button>
+                  )}
                   <button type="button" class="link" onClick={() => patch(u, { role: u.role === 'admin' ? 'user' : 'admin' })}>
                     {u.role === 'admin' ? 'Make user' : 'Make admin'}
                   </button>

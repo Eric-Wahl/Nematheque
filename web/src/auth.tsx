@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
-import { api, type User } from './api'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { api, ApiError, type User } from './api'
 import { boot, instance, signedIn } from './store'
 import { Btn, Text, Toggle } from './ui'
 
@@ -47,10 +47,21 @@ export function SignIn() {
   const [fresh, setFresh] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [asked, setAsked] = useState(false)
   const { busy, submit, problem } = useForm()
+  if (asked) return <SecondStep username={username} password={password} back={() => (setAsked(false), setPassword(''))} />
   return (
     <Gate title={fresh ? 'Create your account' : 'Sign in'}>
-      <form onSubmit={submit(async () => signedIn(await api<User>('POST', fresh ? '/auth/register' : '/auth/login', { username, password })))}>
+      <form
+        onSubmit={submit(async () => {
+          try {
+            signedIn(await api<User>('POST', fresh ? '/auth/register' : '/auth/login', { username, password }))
+          } catch (e) {
+            if (!(e instanceof ApiError) || e.reason !== 'two_factor_required') throw e
+            setAsked(true)
+          }
+        })}
+      >
         <Text label="Username" required autoComplete="username" autoCapitalize="none" autoCorrect="off" spellcheck={false} autofocus value={username} onValue={setUsername} />
         <Text label="Password" type="password" required autoComplete={fresh ? 'new-password' : 'current-password'} minLength={fresh ? 10 : undefined} hint={fresh ? 'At least 10 characters.' : undefined} value={password} onValue={setPassword} />
         {problem}
@@ -63,6 +74,48 @@ export function SignIn() {
           {fresh ? 'I already have an account' : 'Create an account'}
         </button>
       )}
+    </Gate>
+  )
+}
+
+function SecondStep({ username, password, back }: { username: string; password: string; back: () => void }) {
+  const [code, setCode] = useState('')
+  const [recovery, setRecovery] = useState(false)
+  const { busy, submit, problem } = useForm()
+  const form = useRef<HTMLFormElement>(null)
+  // The sixth digit is enough: no need to press the button.
+  useEffect(() => {
+    if (!recovery && /^\d{6}$/.test(code)) form.current!.requestSubmit()
+  }, [code, recovery])
+  return (
+    <Gate title="Enter your code" text={recovery ? 'Type one of the recovery codes you saved. It works once.' : 'Open your authenticator app and type the code for Nematheque.'}>
+      <form
+        ref={form}
+        onSubmit={submit(async () => {
+          try {
+            signedIn(await api<User>('POST', '/auth/login', { username, password, code }))
+          } catch (e) {
+            if (!recovery) setCode('')
+            throw e
+          }
+        })}
+      >
+        {recovery ? (
+          <Text key="recovery" label="Recovery code" required autofocus autoCapitalize="none" autoCorrect="off" spellcheck={false} value={code} onValue={setCode} placeholder="xxxx-xxxx-xxxx-xxxx" />
+        ) : (
+          <Text key="code" label="6-digit code" required autofocus inputMode="numeric" autoComplete="one-time-code" value={code} onValue={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} />
+        )}
+        {problem}
+        <Btn kind="main" type="submit" busy={busy}>
+          Sign in
+        </Btn>
+      </form>
+      <button type="button" class="link" onClick={() => (setRecovery(!recovery), setCode(''))}>
+        {recovery ? 'Use my authenticator app' : 'I lost my phone'}
+      </button>
+      <button type="button" class="link" onClick={back}>
+        Back
+      </button>
     </Gate>
   )
 }

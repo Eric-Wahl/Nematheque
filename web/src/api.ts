@@ -50,11 +50,16 @@ export type Spool = Tinted & {
 
 export type Wish = Tinted & { id: number; quantity: number; priority: number; url: string; notes: string; price: number | null; created_at: string }
 export type Rack = { id: number; name: string; rows: number; cols: number; position: number }
-export type User = { id: number; username: string; role: 'admin' | 'user'; disabled: boolean; created_at: string }
+export type User = { id: number; username: string; role: 'admin' | 'user'; disabled: boolean; created_at: string; two_factor: boolean }
+export type TwoFactor = { available: boolean; enabled: boolean; recovery_codes: number }
+export type TwoFactorSetup = { secret: string; uri: string; qr_size: number; qr_path: string }
+export type RecoveryCodes = { codes: string[] }
 export type Instance = { version: string; setup_required: boolean; registration_open: boolean }
 export type Facets = { brands: string[]; materials: string[]; finishes: string[]; families: string[]; version: string; total: number }
 export type Share = { id: number; title: string; note: string; show_weight: boolean; url: string; count: number; expires_at: string | null; created_at: string }
 export type Token = { id: number; name: string; can_write: boolean; created_at: string; last_used_at: string | null; secret?: string }
+export type Export = { app: string; format: number; exported_at: string; catalog: { edited?: boolean; hidden?: boolean }[]; racks: unknown[]; spools: unknown[]; wishlist: unknown[] }
+export type ImportResult = { spools: number; racks: number; wishes: number; catalog: number; generic: number }
 export type SharedItem = {
   number: number
   brand: string
@@ -69,7 +74,7 @@ export type SharedItem = {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public reason = '') {
     super(message)
   }
 }
@@ -92,7 +97,7 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   const data = await res.json().catch(() => null)
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/auth/')) onSignedOut()
-    throw new ApiError(res.status, data?.error ?? 'Something went wrong')
+    throw new ApiError(res.status, data?.error ?? 'Something went wrong', data?.reason)
   }
   return data as T
 }

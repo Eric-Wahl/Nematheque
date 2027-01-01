@@ -57,8 +57,21 @@ func main() {
 			log.Fatal(err)
 		}
 		fmt.Printf("New password for %s: %s\n", os.Args[2], pw)
+	case "disable-2fa":
+		if len(os.Args) != 3 {
+			log.Fatal("usage: nematheque disable-2fa <username>")
+		}
+		db, err := server.Open(context.Background(), databaseURL())
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer db.Close()
+		if err := server.DisableTwoFactor(context.Background(), db, os.Args[2]); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("2FA is off for %s\n", os.Args[2])
 	default:
-		log.Fatalf("unknown command %q (commands: healthcheck, reset-password)", cmd)
+		log.Fatalf("unknown command %q (commands: healthcheck, reset-password, disable-2fa)", cmd)
 	}
 }
 
@@ -90,6 +103,7 @@ func serve(addr string) error {
 		DatabaseURL: databaseURL(),
 		TrustProxy:  env("NEMATHEQUE_TRUST_PROXY", "false") == "true",
 		SetupCode:   os.Getenv("NEMATHEQUE_SETUP_CODE"),
+		SecretKey:   os.Getenv("NEMATHEQUE_SECRET_KEY"),
 		Version:     version,
 	}, dist)
 	if err != nil {

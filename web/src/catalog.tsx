@@ -4,7 +4,7 @@ import { Heart, Pencil, Plus, SlidersHorizontal, Trash2, X } from 'lucide-preact
 import { api, get, type Filament, type Spool } from './api'
 import { Checks, NearPicker } from './inventory'
 import { Credit, PrintSettings } from './spool'
-import { close, facets, isAdmin, kg, loadFacets, num, open, pref, putSpools, racks, smooth, spools, swap, toast, wishFor } from './store'
+import { close, facets, isAdmin, kg, loadFacets, num, open, pref, putSpools, racks, spools, swap, toast, wishFor } from './store'
 import { Btn, Chip, Empty, FamilyPicker, Field, finePointer, SearchBox, Segmented, Select, Sheet, Skeletons, Spin, Stepper, Text, Toggle, useBusy, useDebounced } from './ui'
 
 type Query = { q: string; material: string[]; brand: string[]; finish: string[]; family: string[]; near: string; sort: string; discontinued: boolean }
@@ -68,7 +68,7 @@ function useOwned() {
 function Row({ f, owned, onPick }: { f: Filament; owned?: number; onPick: () => void }) {
   return (
     <button type="button" class="pick" onClick={onPick}>
-      <Spin colors={f.colors} smooth={smooth(f)} size={40} />
+      <Spin colors={f.colors} finishes={f.finishes} size={40} />
       <span class="info">
         <strong>{f.name}</strong>
         <small>
@@ -283,7 +283,7 @@ export function FilamentSheet({ f, adding: start }: { f: Filament; adding?: bool
       }
     >
       <div class="hero">
-        <Spin colors={shown} smooth={smooth(f)} size={start ? 64 : 96} />
+        <Spin colors={shown} finishes={f.finishes} size={start ? 64 : 96} />
         <div>
           <p class="big">{generic ? color[0] : f.name}</p>
           <p>{generic ? label || 'Any brand' : f.brand}</p>

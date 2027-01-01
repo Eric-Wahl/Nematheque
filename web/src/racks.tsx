@@ -129,7 +129,7 @@ function Peg({ s, dim }: { s: Spool; dim: boolean }) {
   const name = [title(s), s.color_name].filter(Boolean).join(', ')
   return (
     <button ref={ref} type="button" class={`peg ${dim ? 'dim' : ''} ${drag.value?.spool.id === s.id ? 'lifted' : ''}`} title={name} aria-label={`${name}, ${g(s.remaining_g)} left`} onClick={() => open({ kind: 'spool', id: s.id })}>
-      <Spin colors={s.colors} smooth={smooth(s.filament)} size={40} />
+      <Spin colors={s.colors} finishes={s.filament.finishes} size={40} />
       <Bar colors={s.colors} smooth={smooth(s.filament)} value={s.remaining_g / s.initial_g} />
     </button>
   )
@@ -210,7 +210,7 @@ export function RackView({ shown }: { shown: Set<number> | null }) {
       )}
       {d && (
         <div class="dragged" style={{ transform: `translate(${d.x - 26}px, ${d.y - 26}px)` }}>
-          <Spin colors={d.spool.colors} smooth={smooth(d.spool.filament)} size={52} />
+          <Spin colors={d.spool.colors} finishes={d.spool.filament.finishes} size={52} />
         </div>
       )}
     </div>
@@ -300,7 +300,7 @@ export function SlotSheet({ sheet }: { sheet: Extract<SheetT, { kind: 'slot' }> 
               toast(`Placed in ${rack.name}`)
             }}
           >
-            <Spin colors={s.colors} smooth={smooth(s.filament)} size={36} />
+            <Spin colors={s.colors} finishes={s.filament.finishes} size={36} />
             <span class="info">
               <strong>{title(s)}</strong>
               <small>{[s.color_name, maker(s)].filter(Boolean).join(', ')}</small>

@@ -136,6 +136,40 @@ type SpoolInput struct {
 	Notes      string   `json:"notes"`
 }
 
+// validate cleans the fields and returns the full and remaining weights.
+func (in *SpoolInput) validate(weight int) (initial, remaining float64, err error) {
+	if in.Label, err = text("Name", in.Label, 0, 80); err != nil {
+		return 0, 0, err
+	}
+	if in.Notes, err = text("Notes", in.Notes, 0, 2000); err != nil {
+		return 0, 0, err
+	}
+	if in.ColorName, in.ColorHex, err = customColor(in.ColorName, in.ColorHex); err != nil {
+		return 0, 0, err
+	}
+	initial = float64(weight)
+	if in.InitialG != nil {
+		initial = *in.InitialG
+	}
+	remaining = initial
+	if in.RemainingG != nil {
+		remaining = *in.RemainingG
+	}
+	if err := errors.Join(grams("Weight", initial), grams("Remaining weight", remaining)); err != nil {
+		return 0, 0, invalid(err.Error())
+	}
+	if in.SpoolG != nil {
+		if err := grams("Empty spool weight", float64(*in.SpoolG)); err != nil {
+			return 0, 0, err
+		}
+	}
+	initial = math.Max(initial, remaining)
+	if initial == 0 {
+		return 0, 0, invalid("Weight must be more than 0 g")
+	}
+	return tenth(initial), tenth(remaining), nil
+}
+
 func (c *call) createSpools() (any, error) {
 	var in SpoolInput
 	if err := c.read(&in); err != nil {
@@ -162,34 +196,9 @@ func (c *call) insertSpools(tx pgx.Tx, in SpoolInput) ([]*Spool, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	if in.Label, err = text("Name", in.Label, 0, 80); err != nil {
+	initial, remaining, err := in.validate(f.WeightG)
+	if err != nil {
 		return nil, err
-	}
-	if in.Notes, err = text("Notes", in.Notes, 0, 2000); err != nil {
-		return nil, err
-	}
-	if in.ColorName, in.ColorHex, err = customColor(in.ColorName, in.ColorHex); err != nil {
-		return nil, err
-	}
-	initial := float64(f.WeightG)
-	if in.InitialG != nil {
-		initial = *in.InitialG
-	}
-	remaining := initial
-	if in.RemainingG != nil {
-		remaining = *in.RemainingG
-	}
-	if err := errors.Join(grams("Weight", initial), grams("Remaining weight", remaining)); err != nil {
-		return nil, invalid(err.Error())
-	}
-	if in.SpoolG != nil {
-		if err := grams("Empty spool weight", float64(*in.SpoolG)); err != nil {
-			return nil, err
-		}
-	}
-	initial = math.Max(initial, remaining)
-	if initial == 0 {
-		return nil, invalid("Weight must be more than 0 g")
 	}
 	var free []int
 	if in.RackID != nil {
@@ -209,7 +218,7 @@ func (c *call) insertSpools(tx pgx.Tx, in SpoolInput) ([]*Spool, error) {
 		var id int64
 		if err := tx.QueryRow(c.ctx(), `INSERT INTO spools(user_id,filament_id,label,color_name,color_hex,initial_g,remaining_g,spool_g,rack_id,slot,loaded,notes)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-			c.user.ID, f.ID, in.Label, in.ColorName, in.ColorHex, tenth(initial), tenth(remaining), in.SpoolG, in.RackID, slot, in.Loaded, in.Notes).Scan(&id); err != nil {
+			c.user.ID, f.ID, in.Label, in.ColorName, in.ColorHex, initial, remaining, in.SpoolG, in.RackID, slot, in.Loaded, in.Notes).Scan(&id); err != nil {
 			return nil, err
 		}
 		ids = append(ids, id)

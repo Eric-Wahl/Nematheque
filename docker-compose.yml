@@ -11,6 +11,7 @@ services:
     environment:
       DATABASE_URL: postgres://nematheque:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/nematheque?sslmode=disable
       NEMATHEQUE_TRUST_PROXY: ${NEMATHEQUE_TRUST_PROXY:-false}
+      NEMATHEQUE_SECRET_KEY: ${NEMATHEQUE_SECRET_KEY:-}
     ports:
       - "${NEMATHEQUE_PORT:-8080}:8080"
     read_only: true

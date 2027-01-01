@@ -3,6 +3,7 @@ package server
 
 import (
 	"context"
+	"crypto/cipher"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,7 @@ type Config struct {
 	DatabaseURL string
 	TrustProxy  bool   // read the client address from X-Forwarded-For
 	SetupCode   string // empty: a random one is generated and logged
+	SecretKey   string // encrypts 2FA secrets; empty: 2FA is not offered
 	Version     string
 }
 
@@ -43,6 +45,7 @@ type Server struct {
 	setupCode string
 	syncMu    sync.Mutex
 	openapi   []byte
+	vault     cipher.AEAD // nil without a secret key
 }
 
 // Open connects and applies the schema. It waits for a database that is still
@@ -77,17 +80,22 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 }
 
 func New(ctx context.Context, cfg Config, assets fs.FS) (*Server, error) {
+	vault, err := newVault(cfg.SecretKey)
+	if err != nil {
+		return nil, err
+	}
 	db, err := Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{db: db, cfg: cfg, limiter: newLimiter(), hashSlots: make(chan struct{}, 2)}
+	s := &Server{db: db, cfg: cfg, limiter: newLimiter(), hashSlots: make(chan struct{}, 2), vault: vault}
 	if s.web, err = loadWeb(assets); err != nil {
 		return nil, err
 	}
 	if err := s.seedCatalog(ctx); err != nil {
 		return nil, fmt.Errorf("catalog: %w", err)
 	}
+	s.warnWithoutKey(ctx)
 	if need, err := s.setupRequired(ctx); err != nil {
 		return nil, err
 	} else if need {
@@ -186,11 +194,13 @@ func (c *call) id() (int64, error) {
 
 const maxBody = 256 << 10
 
-func (c *call) read(v any) error {
+func (c *call) read(v any) error { return c.readUpTo(v, maxBody) }
+
+func (c *call) readUpTo(v any, limit int64) error {
 	if ct := c.r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		return &apiError{http.StatusUnsupportedMediaType, "Send JSON with Content-Type: application/json"}
 	}
-	d := json.NewDecoder(http.MaxBytesReader(c.w, c.r.Body, maxBody))
+	d := json.NewDecoder(http.MaxBytesReader(c.w, c.r.Body, limit))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
 		var tooBig *http.MaxBytesError
@@ -218,7 +228,8 @@ func conflict(m string) error { return &apiError{http.StatusConflict, m} }
 
 // ErrorBody is the shape of every error answer.
 type ErrorBody struct {
-	Error string `json:"error"`
+	Error  string `json:"error"`
+	Reason string `json:"reason,omitempty"` // two_factor_required when signing in needs a code
 }
 
 func writeError(w http.ResponseWriter, err error) {
@@ -227,7 +238,11 @@ func writeError(w http.ResponseWriter, err error) {
 		log.Printf("error: %v", err)
 		e = &apiError{http.StatusInternalServerError, "Something went wrong on the server"}
 	}
-	writeJSON(w, e.Status, ErrorBody{e.Message})
+	body := ErrorBody{Error: e.Message}
+	if e == errNeedCode {
+		body.Reason = "two_factor_required"
+	}
+	writeJSON(w, e.Status, body)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -297,6 +312,9 @@ func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 // text trims s and enforces a length limit in characters.
 func text(field, s string, min, max int) (string, error) {
 	s = strings.TrimSpace(s)
+	if strings.ContainsRune(s, 0) { // PostgreSQL cannot store it
+		return "", invalid(field + " contains an invalid character")
+	}
 	if n := utf8.RuneCountInString(s); n < min {
 		return "", invalid(field + " is required")
 	} else if n > max {

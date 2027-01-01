@@ -64,7 +64,7 @@ func buildOpenAPI(routes []route, version string) []byte {
 		"info": m{"title": "Nêmathèque API", "version": version,
 			"description": "Create an API token in Settings, then send it as `Authorization: Bearer nmt_...`. Read-only tokens can only use GET. Tokens cannot manage the account or the server."},
 		"servers": []m{{"url": "/api/v1"}},
-		"tags":    []m{{"name": "Inventory"}, {"name": "Racks"}, {"name": "Wishlist"}, {"name": "Catalog"}, {"name": "Sharing"}, {"name": "Account"}, {"name": "Administration"}, {"name": "Instance"}},
+		"tags":    []m{{"name": "Inventory"}, {"name": "Racks"}, {"name": "Wishlist"}, {"name": "Catalog"}, {"name": "Sharing"}, {"name": "Backup"}, {"name": "Account"}, {"name": "Administration"}, {"name": "Instance"}},
 		"paths":   paths,
 		"components": m{"schemas": schemas, "securitySchemes": m{
 			"token":   m{"type": "http", "scheme": "bearer"},

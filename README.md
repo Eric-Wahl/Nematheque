@@ -8,6 +8,8 @@ A self-hosted filament inventory for 3D printing. Pick a spool, type the weight 
 - Wishlist
 - Share a selection as a read-only link or as numbered images
 - Several users, each with a private inventory
+- Optional two-factor sign-in with any authenticator app
+- Export and import of everything you own, as one JSON file
 - REST API with tokens, documented with Swagger at `/docs`
 
 It is one static binary in an empty (`scratch`) image, next to PostgreSQL.
@@ -55,6 +57,7 @@ Set these in `.env`, next to `docker-compose.yml`:
 | `POSTGRES_PASSWORD`      | required | Database password. Letters and digits only. It is only read when the database is first created     |
 | `NEMATHEQUE_VERSION`     | `latest` | Image tag to run: `latest`, an exact version such as `1.0.0`, or `edge`. See [Releases](#releases) |
 | `NEMATHEQUE_PORT`        | `8080`   | Port on the host                                                                                   |
+| `NEMATHEQUE_SECRET_KEY`  | empty    | Makes two-factor sign-in available. See [Two-factor sign-in](#two-factor-sign-in) |
 | `NEMATHEQUE_TRUST_PROXY` | `false`  | Read the visitor address from `X-Forwarded-For`                                                    |
 
 The app itself also reads these. To change them, add them under `environment` in `docker-compose.yml`:
@@ -66,6 +69,24 @@ The app itself also reads these. To change them, add them under `environment` in
 | `NEMATHEQUE_SETUP_CODE` | random   | Choose the setup code yourself                                    |
 
 To use a PostgreSQL server you already run, remove the `db` service and set `DATABASE_URL`.
+
+## Two-factor sign-in
+
+Each user can ask for a code from an authenticator app (Authy, Google Authenticator, 1Password and so on) on top of their password. The secrets behind the codes are encrypted in the database, so the server needs a key first. Put the output of this in `.env` as `NEMATHEQUE_SECRET_KEY`, then run `docker compose up -d`:
+
+```bash
+openssl rand -hex 32
+```
+
+Users then find it in Settings, under Account. Keep a copy of the key somewhere other than the database backups. If it is lost or changed, only recovery codes work until 2FA is turned off and set up again.
+
+Someone who lost both their phone and their recovery codes can ask an admin to turn 2FA off for them in Settings. If that someone is the only admin:
+
+```bash
+docker compose exec app /nematheque disable-2fa <username>
+```
+
+API tokens do not ask for a code.
 
 ## Maintenance
 
@@ -87,7 +108,9 @@ Restore, with the app stopped:
 docker compose exec -T db pg_restore -U nematheque -d nematheque --clean --if-exists < nematheque.dump
 ```
 
-Reset a forgotten password:
+Each user can also export their own spools, racks and wishlist from Settings, and import that file here or on another server. An admin's file includes the filaments added or edited in the catalog. It does not include accounts, API tokens or share links, so keep the database backup for a full restore.
+
+Reset a forgotten password (two-factor sign-in stays on):
 
 ```bash
 docker compose exec app /nematheque reset-password <username>

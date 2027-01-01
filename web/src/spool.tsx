@@ -172,7 +172,7 @@ function Pairs({ s }: { s: Spool }) {
         <div class="strip">
           {owned.slice(0, 20).map((x) => (
             <button key={x.id} type="button" onClick={() => open({ kind: 'spool', id: x.id })}>
-              <Spin colors={x.colors} smooth={smooth(x.filament)} size={48} />
+              <Spin colors={x.colors} finishes={x.filament.finishes} size={48} />
               <span>{x.color_name}</span>
               <small>{g(x.remaining_g)}</small>
             </button>
@@ -186,7 +186,7 @@ function Pairs({ s }: { s: Spool }) {
         {found ? (
           found.map((f) => (
             <button key={f.id} type="button" onClick={() => open({ kind: 'filament', filament: f })}>
-              <Spin colors={f.colors} smooth={smooth(f)} size={48} />
+              <Spin colors={f.colors} finishes={f.finishes} size={48} />
               <span>{f.name}</span>
               <small>{f.brand}</small>
             </button>
@@ -210,7 +210,7 @@ export function SpoolSheet({ id }: { id: number }) {
   return (
     <Sheet title={title(s)} side>
       <div class="hero">
-        <Spin colors={s.colors} smooth={smooth(f)} size={96} />
+        <Spin colors={s.colors} finishes={f.finishes} size={96} />
         <div>
           <p class="big">
             {g(s.remaining_g)} <small>of {kg(s.initial_g)}</small>

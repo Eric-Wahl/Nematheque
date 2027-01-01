@@ -2,7 +2,8 @@ import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Check, Minus, Plus, Search, X } from 'lucide-preact'
 import { FAMILY_SWATCH, paint } from './color'
-import { attempt, closeTop, dismiss, toasts } from './store'
+import { finishLayers } from './finish'
+import { attempt, closeTop, dismiss, smooth, toasts } from './store'
 
 // Browsers honor autofocus on page load and when a dialog opens, not when content changes.
 export const focusOnce = (el: HTMLInputElement | null) => {
@@ -12,15 +13,15 @@ export const focusOnce = (el: HTMLInputElement | null) => {
   }
 }
 
-export function Spin({ colors, smooth, size = 44 }: { colors: string[]; smooth?: boolean; size?: number }) {
-  return <span class="spin" style={{ background: paint(colors, !!smooth), width: `${size}px`, height: `${size}px` }} aria-hidden="true" />
+export function Spin({ colors, finishes, size = 44 }: { colors: string[]; finishes?: string[]; size?: number }) {
+  return <span class="spin" style={{ background: finishLayers(finishes, colors) + paint(colors, smooth({ finishes })), width: `${size}px`, height: `${size}px` }} aria-hidden="true" />
 }
 
-export function Bar({ colors, smooth, value }: { colors: string[]; smooth?: boolean; value: number }) {
+export function Bar({ colors, smooth: blend, value }: { colors: string[]; smooth?: boolean; value: number }) {
   const pct = Math.min(100, Math.max(0, value * 100))
   return (
     <span class="bar" aria-hidden="true">
-      <span style={{ width: `${pct}%`, background: paint(colors, !!smooth, true) }} />
+      <span style={{ width: `${pct}%`, background: paint(colors, !!blend, true) }} />
     </span>
   )
 }

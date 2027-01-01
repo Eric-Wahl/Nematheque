@@ -255,6 +255,10 @@ func (c *call) readFilament() (catalog.Filament, error) {
 	if err := c.read(&f); err != nil {
 		return f, err
 	}
+	return cleanFilament(f)
+}
+
+func cleanFilament(f catalog.Filament) (catalog.Filament, error) {
 	var err error
 	for _, v := range []struct {
 		name string
@@ -298,11 +302,15 @@ func (c *call) createFilament() (any, error) {
 		return nil, err
 	}
 	f.UID = "custom:" + randomToken(8)
+	return addFilament(c.ctx(), c.s.db, f, true, false)
+}
+
+func addFilament(ctx context.Context, db querier, f catalog.Filament, edited, hidden bool) (*Filament, error) {
 	marks := []string{}
-	for i := range writeCols {
+	for i := range len(writeCols) + 2 {
 		marks = append(marks, "$"+strconv.Itoa(i+1))
 	}
-	return scanFilament(c.s.db.QueryRow(c.ctx(), `INSERT INTO filaments AS f (`+strings.Join(writeCols, ",")+`,edited) VALUES (`+strings.Join(marks, ",")+`,true) RETURNING `+filamentCols, writeRow(f)...))
+	return scanFilament(db.QueryRow(ctx, `INSERT INTO filaments AS f (`+strings.Join(writeCols, ",")+`,edited,hidden) VALUES (`+strings.Join(marks, ",")+`) RETURNING `+filamentCols, append(writeRow(f), edited, hidden)...))
 }
 
 func (c *call) updateFilament() (any, error) {
@@ -314,13 +322,17 @@ func (c *call) updateFilament() (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return editFilament(c.ctx(), c.s.db, id, f, `AND NOT f.hidden`)
+}
+
+func editFilament(ctx context.Context, db querier, id int64, f catalog.Filament, only string) (*Filament, error) {
 	set := []string{}
 	for i, col := range writeCols[1:] {
 		set = append(set, col+"=$"+strconv.Itoa(i+2))
 	}
 	args := writeRow(f)
 	args[0] = id
-	return scanFilament(c.s.db.QueryRow(c.ctx(), `UPDATE filaments f SET `+strings.Join(set, ",")+`,edited=true WHERE f.id=$1 AND NOT f.hidden RETURNING `+filamentCols, args...))
+	return scanFilament(db.QueryRow(ctx, `UPDATE filaments f SET `+strings.Join(set, ",")+`,edited=true,hidden=false WHERE f.id=$1 `+only+` RETURNING `+filamentCols, args...))
 }
 
 // deleteFilament hides the entry: spools that use it keep working and the next

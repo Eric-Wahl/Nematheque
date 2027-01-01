@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -34,6 +35,7 @@ type User struct {
 	Role      string    `json:"role"`
 	Disabled  bool      `json:"disabled"`
 	CreatedAt time.Time `json:"created_at"`
+	TwoFactor bool      `json:"two_factor"`
 }
 
 // ---- secrets ----
@@ -139,11 +141,11 @@ var errTooMany = &apiError{http.StatusTooManyRequests, "Too many attempts. Try a
 
 // ---- authentication ----
 
-const userCols = `u.id, u.username, u.role, u.disabled, u.created_at`
+const userCols = `u.id, u.username, u.role, u.disabled, u.created_at, u.totp_secret IS NOT NULL`
 
 func scanUser(sc interface{ Scan(...any) error }, extra ...any) (*User, error) {
 	var u User
-	err := sc.Scan(append([]any{&u.ID, &u.Username, &u.Role, &u.Disabled, &u.CreatedAt}, extra...)...)
+	err := sc.Scan(append([]any{&u.ID, &u.Username, &u.Role, &u.Disabled, &u.CreatedAt, &u.TwoFactor}, extra...)...)
 	return &u, err
 }
 
@@ -257,8 +259,18 @@ func (s *Server) createUser(ctx context.Context, db querier, in Credentials, rol
 	return u, err
 }
 
+type LoginInput struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Code     string `json:"code"` // only with 2FA: from the app, or a recovery code
+}
+
+// errNeedCode tells the page to ask for the code. No session is opened: the
+// password is sent again with it.
+var errNeedCode = &apiError{http.StatusUnauthorized, "Enter the code from your authenticator app"}
+
 func (c *call) login() (any, error) {
-	var in Credentials
+	var in LoginInput
 	if err := c.read(&in); err != nil {
 		return nil, err
 	}
@@ -283,6 +295,15 @@ func (c *call) login() (any, error) {
 	}
 	if u.Disabled {
 		return nil, &apiError{http.StatusForbidden, "This account is disabled"}
+	}
+	if u.TwoFactor {
+		if strings.TrimSpace(in.Code) == "" {
+			return nil, errNeedCode
+		}
+		if err := c.checkSecondFactor(u.ID, in.Code); err != nil {
+			log.Printf("sign-in of %s from %s: right password, but the 2FA code was refused", u.Username, ip)
+			return nil, err
+		}
 	}
 	c.s.limiter.reset(key)
 	return u, c.startSession(u.ID)
@@ -326,6 +347,20 @@ type PasswordChange struct {
 	New     string `json:"new"`
 }
 
+func (c *call) confirmPassword(pw string) error {
+	if !c.s.limiter.take(fmt.Sprintf("password:%d", c.user.ID), 10) {
+		return errTooMany
+	}
+	var hash string
+	if err := c.s.db.QueryRow(c.ctx(), `SELECT password_hash FROM users WHERE id=$1`, c.user.ID).Scan(&hash); err != nil {
+		return err
+	}
+	if len(pw) > 1000 || !c.s.check(hash, pw) {
+		return invalid("The current password is wrong")
+	}
+	return nil
+}
+
 func (c *call) changePassword() (any, error) {
 	var in PasswordChange
 	if err := c.read(&in); err != nil {
@@ -334,15 +369,8 @@ func (c *call) changePassword() (any, error) {
 	if err := validPassword(in.New); err != nil {
 		return nil, err
 	}
-	if !c.s.limiter.take(fmt.Sprintf("password:%d", c.user.ID), 10) {
-		return nil, errTooMany
-	}
-	var hash string
-	if err := c.s.db.QueryRow(c.ctx(), `SELECT password_hash FROM users WHERE id=$1`, c.user.ID).Scan(&hash); err != nil {
+	if err := c.confirmPassword(in.Current); err != nil {
 		return nil, err
-	}
-	if len(in.Current) > 1000 || !c.s.check(hash, in.Current) {
-		return nil, invalid("The current password is wrong")
 	}
 	if err := c.s.setPassword(c.ctx(), c.user.ID, in.New); err != nil {
 		return nil, err
@@ -608,9 +636,10 @@ func (c *call) adminCreateUser() (any, error) {
 }
 
 type UserPatch struct {
-	Role     *string `json:"role"`
-	Disabled *bool   `json:"disabled"`
-	Password *string `json:"password"`
+	Role      *string `json:"role"`
+	Disabled  *bool   `json:"disabled"`
+	Password  *string `json:"password"`
+	TwoFactor *bool   `json:"two_factor"` // only false: an admin can turn 2FA off, not on
 }
 
 func (c *call) updateUser() (any, error) {
@@ -628,6 +657,9 @@ func (c *call) updateUser() (any, error) {
 	if in.Role != nil && *in.Role != "admin" && *in.Role != "user" {
 		return nil, invalid("Role must be admin or user")
 	}
+	if in.TwoFactor != nil && *in.TwoFactor {
+		return nil, invalid("Only the user can turn 2FA on")
+	}
 	if in.Password != nil {
 		if err := validPassword(*in.Password); err != nil {
 			return nil, err
@@ -638,6 +670,11 @@ func (c *call) updateUser() (any, error) {
 	}
 	if err := mustAffect(c.s.db.Exec(c.ctx(), `UPDATE users SET role=coalesce($1,role), disabled=coalesce($2,disabled) WHERE id=$3`, in.Role, in.Disabled, id)); err != nil {
 		return nil, err
+	}
+	if in.TwoFactor != nil {
+		if err := c.s.tx(c.ctx(), func(tx pgx.Tx) error { return removeTwoFactor(c.ctx(), tx, id) }); err != nil {
+			return nil, err
+		}
 	}
 	return scanUser(c.s.db.QueryRow(c.ctx(), `SELECT `+userCols+` FROM users u WHERE id=$1`, id))
 }

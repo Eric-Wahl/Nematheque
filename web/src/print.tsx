@@ -48,7 +48,7 @@ export function PrintSheet({ id }: { id?: number }) {
           ) : (
             choices.map((s) => (
               <button key={s.id} type="button" class="pick" onClick={() => pick(s)}>
-                <Spin colors={s.colors} smooth={smooth(s.filament)} size={36} />
+                <Spin colors={s.colors} finishes={s.filament.finishes} size={36} />
                 <span class="info">
                   <strong>{title(s)}</strong>
                   <small>{[s.color_name, maker(s)].filter(Boolean).join(', ')}</small>
@@ -114,7 +114,7 @@ export function PrintSheet({ id }: { id?: number }) {
           const left = s.remaining_g - (r.value > 0 ? r.value : 0)
           return (
             <div key={r.id} class="use">
-              <Spin colors={s.colors} smooth={smooth(s.filament)} size={44} />
+              <Spin colors={s.colors} finishes={s.filament.finishes} size={44} />
               <div class="info">
                 <strong>{title(s)}</strong>
                 <small>{[s.color_name, maker(s)].filter(Boolean).join(', ')}</small>
