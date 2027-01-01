@@ -172,3 +172,7 @@ Versions follow [semantic versioning](https://semver.org): `v1.2.1` for a fix, `
 ## Credits
 
 Filament data comes from the [Open Filament Database](https://openfilamentdatabase.org), completed with [SpoolmanDB](https://github.com/Donkie/SpoolmanDB). Both are MIT licensed. Interface font: [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), OFL. Icons: [Lucide](https://lucide.dev), ISC.
+
+## License
+
+[GNU AGPL v3](LICENSE). You can use, change and share Nêmathèque freely. If you distribute a modified version, or let other people use one over a network, you have to offer them its source code under the same license.
