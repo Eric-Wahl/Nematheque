@@ -2,6 +2,8 @@
 
 A self-hosted filament inventory for 3D printing. Pick a spool, type the weight of the print, done.
 
+**[Website](https://nematheque.com)** | **[Try it in your browser](https://nematheque.com/demo/)**
+
 ![Inventory as a grid of spools](media/inventory.webp)
 
 - Inventory as a list, a grid or your real racks, with drag and drop
@@ -10,6 +12,7 @@ A self-hosted filament inventory for 3D printing. Pick a spool, type the weight 
 - QR labels and NFC tags for your spools: scan or tap one to log a print
 - Wishlist
 - Stats page
+- Optional print history, with titles, links to the models and failed prints
 - Share a selection as a read-only link or as numbered images
 - Several users, each with a private inventory
 - Optional two-factor sign-in with any authenticator app
@@ -137,7 +140,7 @@ Restore, with the app stopped:
 docker compose exec -T db pg_restore -U nematheque -d nematheque --clean --if-exists < nematheque.dump
 ```
 
-Each user can also export their own spools, racks and wishlist from Settings, and import that file here or on another server. An admin's file includes the filaments added or edited in the catalog. It does not include accounts, API tokens or share links, so keep the database backup for a full restore.
+Each user can also export their own spools, racks, wishlist and print history from Settings, and import that file here or on another server. An admin's file includes the filaments added or edited in the catalog. It does not include accounts, API tokens or share links, so keep the database backup for a full restore.
 
 Reset a forgotten password (two-factor sign-in stays on):
 
@@ -174,7 +177,7 @@ DATABASE_URL=postgres://localhost/nematheque go run .
 
 For the interface with live reload, also run `npm run dev` in `web/`. `go run ./cmd/catalog` rebuilds the filament data that ships inside the binary.
 
-Empty spool weights that prefill the weighing form are in `internal/catalog/spoolweights.go`, one line per brand.
+Empty spool weights that prefill the weighing form come from the catalog, per filament or else per brand. To correct a brand, add a line to `internal/catalog/spoolweights.go`: it wins over the catalog.
 
 ### Releases
 

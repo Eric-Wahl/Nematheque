@@ -235,8 +235,27 @@ input[type='color'] { width: 100%; height: 46px; padding: 5px; border: 0; border
 .codes { white-space: pre; line-height: 1.7; }
 .secret { display: block; padding: 12px 14px; border-radius: 12px; background: var(--raised); font-family: ui-monospace, monospace; font-size: 14px; overflow-wrap: anywhere; user-select: all; }
 
+/* ---- print history ---- */
+.spins { display: flex; flex: none; }
+.spins .spin + .spin { margin-left: -18px; }
+.untitled { color: var(--faint); font-weight: 550 !important; }
+.printed { gap: 12px; padding-right: 16px; }
+.printed .icon { margin: -8px -10px -8px -8px; }
+.about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag.failed { background: #45201c; color: #ffb3a9; }
+.month { display: grid; gap: 10px; margin-top: 28px; }
+.month header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.month .stack { height: 8px; border-radius: 4px; }
+.month .stack i { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
+.month + .more { margin: 14px 0 0; }
+.nothing { padding: 24px 0; }
+.ask { padding: 10px 14px; border-radius: 12px; background: var(--raised); }
+.ask .toggle { min-height: 0; }
+
 /* ---- stats ---- */
 .jump { display: flex; align-items: center; gap: 12px; min-height: 54px; margin-bottom: 18px; padding: 0 14px; border-radius: 14px; background: var(--card); font-weight: 600; text-decoration: none; }
+.jump + .jump { margin-top: -10px; }
+.sheet .jump { width: 100%; min-height: 48px; margin: 0; background: var(--raised); }
 .jump svg { width: 20px; height: 20px; color: var(--soft); }
 .jump svg:last-child { margin-left: auto; }
 .stats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -327,6 +346,7 @@ dialog::backdrop { background: rgb(0 0 0 / .62); }
 .use .info { gap: 1px; }
 .use .info > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grams { width: 124px; }
+.use:not(:has(.icon)) .grams { grid-column: 3 / -1; }
 .grams input { height: 58px; font-size: 26px; font-weight: 650; text-align: right; padding-right: 7px; }
 .after { grid-column: 1 / -1; display: grid; gap: 6px; }
 .preview { display: block; width: 100%; height: auto; aspect-ratio: auto; border-radius: 12px; border: 1px solid var(--line); }

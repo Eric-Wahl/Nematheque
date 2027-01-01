@@ -103,10 +103,14 @@ func (s *Server) importCatalog(ctx context.Context, d *catalog.Data) error {
 		}
 		gone := `f.uid NOT LIKE 'custom:%' AND NOT f.edited AND NOT f.hidden AND NOT EXISTS (SELECT 1 FROM incoming i WHERE i.uid=f.uid)`
 		if _, err := tx.Exec(ctx, `DELETE FROM filaments f WHERE `+gone+`
-			AND NOT EXISTS (SELECT 1 FROM spools s WHERE s.filament_id=f.id) AND NOT EXISTS (SELECT 1 FROM wishlist w WHERE w.filament_id=f.id)`); err != nil {
+			AND NOT EXISTS (SELECT 1 FROM spools s WHERE s.filament_id=f.id) AND NOT EXISTS (SELECT 1 FROM wishlist w WHERE w.filament_id=f.id)
+			AND NOT EXISTS (SELECT 1 FROM print_items i WHERE i.filament_id=f.id)`); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE filaments f SET discontinued=true WHERE `+gone); err != nil {
+			return err
+		}
+		if err := fillSpools(ctx, tx); err != nil {
 			return err
 		}
 		if err := saveSetting(ctx, tx, "catalog_version", d.Version); err != nil {
@@ -116,8 +120,33 @@ func (s *Server) importCatalog(ctx context.Context, d *catalog.Data) error {
 	})
 }
 
+// fillSpools settles the empty spool of every filament nobody edited here.
+func fillSpools(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT id, brand, weight_g, spool_g FROM filaments WHERE NOT edited AND uid NOT LIKE 'custom:%'`)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	var all []catalog.SpoolGuess
+	var id int64
+	var f catalog.SpoolGuess
+	if _, err := pgx.ForEachRow(rows, []any{&id, &f.Brand, &f.WeightG, &f.SpoolG}, func() error {
+		ids, all = append(ids, id), append(all, f)
+		return nil
+	}); err != nil {
+		return err
+	}
+	catalog.FillSpools(all)
+	weights := make([]int, len(all))
+	for i := range all {
+		weights[i] = all[i].SpoolG
+	}
+	_, err = tx.Exec(ctx, `UPDATE filaments f SET spool_g=n.g FROM unnest($1::bigint[], $2::int[]) n(id, g) WHERE f.id=n.id AND f.spool_g<>n.g`, ids, weights)
+	return err
+}
+
 // catalogFormat changes when derived columns or generics change.
-const catalogFormat = "1"
+const catalogFormat = "2"
 
 func (s *Server) seedCatalog(ctx context.Context) error {
 	defer debug.FreeOSMemory()
@@ -128,6 +157,16 @@ func (s *Server) seedCatalog(ctx context.Context) error {
 	// Versions are RFC 3339 dates, so they compare as text.
 	if s.setting(ctx, "catalog_version") >= d.Version && s.setting(ctx, "catalog_format") == catalogFormat {
 		return nil
+	}
+	// Format 2 only changed the empty spools. Settling them in place keeps a
+	// catalog that is newer than the one in this binary.
+	if s.setting(ctx, "catalog_version") >= d.Version && s.setting(ctx, "catalog_format") == "1" {
+		return s.tx(ctx, func(tx pgx.Tx) error {
+			if err := fillSpools(ctx, tx); err != nil {
+				return err
+			}
+			return saveSetting(ctx, tx, "catalog_format", catalogFormat)
+		})
 	}
 	start := time.Now()
 	if err := s.importCatalog(ctx, d); err != nil {

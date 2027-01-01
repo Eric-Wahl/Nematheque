@@ -18,7 +18,7 @@ import (
 const (
 	exportApp    = "nematheque"
 	exportFormat = 1
-	maxImport    = 16 << 20
+	maxImport    = 48 << 20
 )
 
 type Export struct {
@@ -29,6 +29,7 @@ type Export struct {
 	Racks      []RackInput     `json:"racks"`
 	Spools     []ExportedSpool `json:"spools"`
 	Wishlist   []ExportedWish  `json:"wishlist"`
+	Prints     []ExportedPrint `json:"prints,omitempty"`
 }
 
 type ExportedEntry struct {
@@ -53,6 +54,7 @@ type ExportedSpool struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	WeighedAt  *time.Time `json:"weighed_at,omitempty"`
 }
 
 type ExportedWish struct {
@@ -68,11 +70,31 @@ type ExportedWish struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type ExportedPrint struct {
+	Title       string             `json:"title,omitempty"`
+	Description string             `json:"description,omitempty"`
+	URL         string             `json:"url,omitempty"`
+	Failed      bool               `json:"failed,omitempty"`
+	PrintedAt   time.Time          `json:"printed_at"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Spools      []ExportedPrintUse `json:"spools"`
+}
+
+type ExportedPrintUse struct {
+	Spool     *int    `json:"spool,omitempty"` // position in spools, from 0. Missing once the spool is deleted
+	Filament  string  `json:"filament"`
+	Label     string  `json:"label,omitempty"`
+	ColorName string  `json:"color_name,omitempty"`
+	ColorHex  string  `json:"color_hex,omitempty"`
+	Grams     float64 `json:"grams"`
+	TakenG    float64 `json:"taken_g"`
+}
+
 func (c *call) exportData() (any, error) {
 	out := Export{App: exportApp, Format: exportFormat, ExportedAt: time.Now().UTC().Truncate(time.Second)}
 	// One snapshot, so that a change made meanwhile cannot split the file.
 	err := pgx.BeginTxFunc(c.ctx(), c.s.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		at := map[int64]int{}
+		at, spoolAt := map[int64]int{}, map[int64]int{}
 		rows, err := tx.Query(c.ctx(), `SELECT id,name,rows,cols FROM racks WHERE user_id=$1 ORDER BY position,id`, c.user.ID)
 		if out.Racks, err = collect(rows, err, func(r pgx.Rows) (k RackInput, err error) {
 			var id int64
@@ -82,11 +104,13 @@ func (c *call) exportData() (any, error) {
 		}); err != nil {
 			return err
 		}
-		rows, err = tx.Query(c.ctx(), `SELECT s.code,f.uid,s.label,s.color_name,s.color_hex,s.initial_g,s.remaining_g,s.spool_g,s.rack_id,s.slot,s.loaded,s.notes,s.created_at,s.updated_at,s.last_used_at
+		rows, err = tx.Query(c.ctx(), `SELECT s.code,f.uid,s.label,s.color_name,s.color_hex,s.initial_g,s.remaining_g,s.spool_g,s.rack_id,s.slot,s.loaded,s.notes,s.created_at,s.updated_at,s.last_used_at,s.weighed_at,s.id
 			FROM spools s JOIN filaments f ON f.id=s.filament_id WHERE s.user_id=$1 ORDER BY s.id`, c.user.ID)
 		if out.Spools, err = collect(rows, err, func(r pgx.Rows) (s ExportedSpool, err error) {
 			var rack *int64
-			err = r.Scan(&s.Code, &s.Filament, &s.Label, &s.ColorName, &s.ColorHex, &s.InitialG, &s.RemainingG, &s.SpoolG, &rack, &s.Slot, &s.Loaded, &s.Notes, &s.CreatedAt, &s.UpdatedAt, &s.LastUsedAt)
+			var id int64
+			err = r.Scan(&s.Code, &s.Filament, &s.Label, &s.ColorName, &s.ColorHex, &s.InitialG, &s.RemainingG, &s.SpoolG, &rack, &s.Slot, &s.Loaded, &s.Notes, &s.CreatedAt, &s.UpdatedAt, &s.LastUsedAt, &s.WeighedAt, &id)
+			spoolAt[id] = len(spoolAt)
 			if rack != nil {
 				i := at[*rack]
 				s.Rack = &i
@@ -103,8 +127,38 @@ func (c *call) exportData() (any, error) {
 		}); err != nil {
 			return err
 		}
+		printAt := map[int64]int{}
+		rows, err = tx.Query(c.ctx(), `SELECT id,title,description,url,failed,printed_at,created_at FROM prints WHERE user_id=$1 ORDER BY id`, c.user.ID)
+		if out.Prints, err = collect(rows, err, func(r pgx.Rows) (p ExportedPrint, err error) {
+			var id int64
+			p.Spools = []ExportedPrintUse{}
+			err = r.Scan(&id, &p.Title, &p.Description, &p.URL, &p.Failed, &p.PrintedAt, &p.CreatedAt)
+			printAt[id] = len(printAt)
+			return
+		}); err != nil {
+			return err
+		}
+		rows, err = tx.Query(c.ctx(), `SELECT i.print_id,i.spool_id,f.uid,i.label,i.color_name,i.color_hex,i.grams,i.taken_g
+			FROM print_items i JOIN prints p ON p.id=i.print_id JOIN filaments f ON f.id=i.filament_id WHERE p.user_id=$1 ORDER BY i.id`, c.user.ID)
+		if _, err = collect(rows, err, func(r pgx.Rows) (u ExportedPrintUse, err error) {
+			var print int64
+			var spool *int64
+			if err = r.Scan(&print, &spool, &u.Filament, &u.Label, &u.ColorName, &u.ColorHex, &u.Grams, &u.TakenG); err != nil {
+				return
+			}
+			if spool != nil {
+				i := spoolAt[*spool]
+				u.Spool = &i
+			}
+			p := &out.Prints[printAt[print]]
+			p.Spools = append(p.Spools, u)
+			return
+		}); err != nil {
+			return err
+		}
 		rows, err = tx.Query(c.ctx(), `SELECT `+filamentCols+`, f.edited, f.hidden FROM filaments f
-			WHERE ($2 AND f.edited AND NOT f.hidden) OR f.id IN (SELECT filament_id FROM spools WHERE user_id=$1 UNION SELECT filament_id FROM wishlist WHERE user_id=$1)
+			WHERE ($2 AND f.edited AND NOT f.hidden) OR f.id IN (SELECT filament_id FROM spools WHERE user_id=$1 UNION SELECT filament_id FROM wishlist WHERE user_id=$1
+				UNION SELECT i.filament_id FROM print_items i JOIN prints p ON p.id=i.print_id WHERE p.user_id=$1)
 			ORDER BY f.id`, c.user.ID, c.user.Role == "admin")
 		out.Catalog, err = collect(rows, err, func(r pgx.Rows) (e ExportedEntry, err error) {
 			f, err := scanFilament(r, &e.Edited, &e.Hidden)
@@ -122,6 +176,7 @@ type ImportResult struct {
 	Spools  int `json:"spools"`
 	Racks   int `json:"racks"`
 	Wishes  int `json:"wishes"`
+	Prints  int `json:"prints"`
 	Catalog int `json:"catalog"` // entries added or restored
 	Generic int `json:"generic"` // spools and wishes whose filament is not in this catalog
 }
@@ -163,13 +218,13 @@ func (c *call) importData() (any, error) {
 	if in.Format != exportFormat {
 		return nil, invalid("This export was made by another version of Nêmathèque. Update this server first")
 	}
-	if len(in.Spools) > 20000 || len(in.Wishlist) > 20000 || len(in.Catalog) > 20000 {
+	if len(in.Spools) > 20000 || len(in.Wishlist) > 20000 || len(in.Catalog) > 20000 || len(in.Prints) > 100000 {
 		return nil, invalid("This export is too large")
 	}
-	out := ImportResult{Spools: len(in.Spools), Racks: len(in.Racks), Wishes: len(in.Wishlist)}
+	out := ImportResult{Spools: len(in.Spools), Racks: len(in.Racks), Wishes: len(in.Wishlist), Prints: len(in.Prints)}
 	err := c.s.tx(c.ctx(), func(tx pgx.Tx) error {
 		if mode == "replace" {
-			for _, table := range []string{"spools", "racks", "wishlist"} {
+			for _, table := range []string{"prints", "spools", "racks", "wishlist"} {
 				if _, err := tx.Exec(c.ctx(), `DELETE FROM `+table+` WHERE user_id=$1`, c.user.ID); err != nil {
 					return err
 				}
@@ -186,6 +241,9 @@ func (c *call) importData() (any, error) {
 		if err := c.importSpools(tx, in, filaments, racks, &out); err != nil {
 			return err
 		}
+		if err := c.importPrints(tx, in, filaments); err != nil {
+			return err
+		}
 		return c.importWishes(tx, in.Wishlist, filaments, &out)
 	})
 	return out, err
@@ -200,6 +258,11 @@ func (c *call) importEntries(tx pgx.Tx, in *Export, out *ImportResult) (map[stri
 	}
 	for _, w := range in.Wishlist {
 		used[w.Filament] = true
+	}
+	for _, p := range in.Prints {
+		for _, u := range p.Spools {
+			used[u.Filament] = true
+		}
 	}
 	uids := []string{}
 	for uid := range used {
@@ -401,10 +464,79 @@ func (c *call) importSpools(tx pgx.Tx, in Export, filaments map[string]target, r
 		if codes[s.Code] || !spoolCodeRe.MatchString(s.Code) {
 			s.Code = newSpoolCode()
 		}
+		in.Spools[i].Code = s.Code // importPrints finds the new spool with it
 		codes[s.Code] = true
-		rows = append(rows, []any{c.user.ID, s.Code, t.id, v.Label, v.ColorName, v.ColorHex, initial, remaining, v.SpoolG, rack, slot, s.Loaded, v.Notes, orNow(s.CreatedAt), orNow(s.UpdatedAt), s.LastUsedAt})
+		rows = append(rows, []any{c.user.ID, s.Code, t.id, v.Label, v.ColorName, v.ColorHex, initial, remaining, v.SpoolG, rack, slot, s.Loaded, v.Notes, orNow(s.CreatedAt), orNow(s.UpdatedAt), s.LastUsedAt, s.WeighedAt})
 	}
-	_, err = tx.CopyFrom(c.ctx(), pgx.Identifier{"spools"}, []string{"user_id", "code", "filament_id", "label", "color_name", "color_hex", "initial_g", "remaining_g", "spool_g", "rack_id", "slot", "loaded", "notes", "created_at", "updated_at", "last_used_at"}, pgx.CopyFromRows(rows))
+	_, err = tx.CopyFrom(c.ctx(), pgx.Identifier{"spools"}, []string{"user_id", "code", "filament_id", "label", "color_name", "color_hex", "initial_g", "remaining_g", "spool_g", "rack_id", "slot", "loaded", "notes", "created_at", "updated_at", "last_used_at", "weighed_at"}, pgx.CopyFromRows(rows))
+	return err
+}
+
+func (c *call) importPrints(tx pgx.Tx, in Export, filaments map[string]target) error {
+	if len(in.Prints) == 0 {
+		return nil
+	}
+	spoolID := map[string]int64{}
+	rows, err := tx.Query(c.ctx(), `SELECT code,id FROM spools WHERE user_id=$1`, c.user.ID)
+	if _, err := collect(rows, err, func(r pgx.Rows) (id int64, err error) {
+		var code string
+		err = r.Scan(&code, &id)
+		spoolID[code] = id
+		return
+	}); err != nil {
+		return err
+	}
+	rows, err = tx.Query(c.ctx(), `SELECT nextval(pg_get_serial_sequence('prints','id')) FROM generate_series(1,$1)`, len(in.Prints))
+	ids, err := collect(rows, err, func(r pgx.Rows) (id int64, err error) {
+		err = r.Scan(&id)
+		return
+	})
+	if err != nil {
+		return err
+	}
+	prints, items := [][]any{}, [][]any{}
+	for i, p := range in.Prints {
+		refuse := func(err error) error { return invalid(fmt.Sprintf("Print %d: %s", i+1, err)) }
+		var v Print
+		printed := orNow(p.PrintedAt)
+		if err := (&PrintDetails{&p.Title, &p.Description, &p.URL, &p.Failed, &printed}).apply(&v); err != nil {
+			return refuse(err)
+		}
+		if len(p.Spools) > 32 {
+			return refuse(invalid("it has more than 32 spools"))
+		}
+		prints = append(prints, []any{ids[i], c.user.ID, v.Title, v.Description, v.URL, v.Failed, v.PrintedAt, orNow(p.CreatedAt)})
+		for _, u := range p.Spools {
+			t := filaments[u.Filament]
+			t.apply(&u.Label, &u.ColorName, &u.ColorHex)
+			if u.Label, err = text("Name", u.Label, 0, 80); err != nil {
+				return refuse(err)
+			}
+			if u.ColorName, u.ColorHex, err = customColor(u.ColorName, u.ColorHex); err != nil {
+				return refuse(err)
+			}
+			g, err := printGrams(u.Grams)
+			if err != nil {
+				return refuse(err)
+			}
+			if err := grams("Weight taken", u.TakenG); err != nil {
+				return refuse(err)
+			}
+			var spool *int64
+			if u.Spool != nil {
+				if *u.Spool < 0 || *u.Spool >= len(in.Spools) {
+					return refuse(invalid("its spool is not in the file"))
+				}
+				id := spoolID[in.Spools[*u.Spool].Code]
+				spool = &id
+			}
+			items = append(items, []any{ids[i], spool, t.id, u.Label, u.ColorName, u.ColorHex, g, tenth(u.TakenG)})
+		}
+	}
+	if _, err := tx.CopyFrom(c.ctx(), pgx.Identifier{"prints"}, []string{"id", "user_id", "title", "description", "url", "failed", "printed_at", "created_at"}, pgx.CopyFromRows(prints)); err != nil {
+		return err
+	}
+	_, err = tx.CopyFrom(c.ctx(), pgx.Identifier{"print_items"}, []string{"print_id", "spool_id", "filament_id", "label", "color_name", "color_hex", "grams", "taken_g"}, pgx.CopyFromRows(items))
 	return err
 }
 

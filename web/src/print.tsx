@@ -1,9 +1,10 @@
 import type { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
-import { Plus, X } from 'lucide-preact'
+import { ChevronRight, History, Plus, X } from 'lucide-preact'
 import { api, type Spool } from './api'
+import { DetailFields, detailsBody, newDetails } from './history'
 import { matchText } from './inventory'
-import { againBody, attempt, close, g, maker, num, patchSpool, putSpools, removeSpools, smooth, spools, title, toast, wishFor } from './store'
+import { againBody, attempt, close, g, go, loadPrints, maker, num, open, patchSpool, prints, putSpools, removeSpools, setPrints, smooth, spools, title, toast, user, wishFor } from './store'
 import { Bar, Btn, finePointer, focusOnce, SearchBox, Sheet, Skeletons, Spin, useBusy } from './ui'
 
 const used = (s: Spool) => s.last_used_at ?? s.created_at
@@ -13,6 +14,9 @@ export function PrintSheet({ id, choice, still }: { id?: number; choice?: Compon
   const [rows, setRows] = useState<{ id: number; grams: string }[]>(id ? [{ id, grams: '' }] : [])
   const [picking, setPicking] = useState(!id)
   const [q, setQ] = useState('')
+  const [details, setDetails] = useState(newDetails)
+  const [more, setMore] = useState(false)
+  const keeps = !!user.value?.print_history
   const [busy, run] = useBusy()
   const list = spools.value
 
@@ -42,6 +46,11 @@ export function PrintSheet({ id, choice, still }: { id?: number; choice?: Compon
           ) : undefined
         }
       >
+        {keeps && !rows.length && (
+          <button type="button" class="jump" onClick={() => go('/history')}>
+            <History /> Print history <ChevronRight />
+          </button>
+        )}
         <SearchBox value={q} onValue={setQ} placeholder="Search your spools" auto={finePointer} />
         <div class="picks">
           {!list ? (
@@ -72,17 +81,25 @@ export function PrintSheet({ id, choice, still }: { id?: number; choice?: Compon
     e.preventDefault()
     if (!ready) return
     run(async () => {
-      const before = items.map((r) => ({ id: r.id, remaining_g: r.spool!.remaining_g }))
-      const after = await api<Spool[]>('POST', '/prints', { items: items.map((r) => ({ spool_id: r.id, grams: r.value })) })
+      const before = items.map((r) => ({ id: r.id, remaining_g: r.spool!.remaining_g, weighed_at: r.spool!.weighed_at }))
+      let saved = 0 // id in the history, when it is kept
+      const after = await api<Spool[]>('POST', '/prints', { items: items.map((r) => ({ spool_id: r.id, grams: r.value })), ...(more ? detailsBody(details) : {}) }, (h) => (saved = Number(h.get('Location')?.split('/').pop() ?? 0)))
       putSpools(after)
+      if (saved && prints.value) attempt(loadPrints)
       await close()
       const undo = {
         label: 'Undo',
-        run: () => attempt(() => Promise.all(before.map((b) => patchSpool(b.id, { remaining_g: b.remaining_g })))),
+        run: () =>
+          attempt(async () => {
+            if (!saved) return Promise.all(before.map(({ id, ...was }) => patchSpool(id, was)))
+            putSpools(await api<Spool[]>('DELETE', `/prints/${saved}?give_back=all`))
+            setPrints((l) => l.filter((p) => p.id !== saved))
+          }),
       }
+      const actions = saved && !more ? [undo, { label: 'Details', run: () => open({ kind: 'job', id: saved }) }] : [undo]
       const s = after[0]
-      if (after.length > 1) toast(`${g(total)} logged on ${after.length} spools`, { actions: [undo] })
-      else if (s.remaining_g > 0) toast(`${title(s)} ${s.color_name}: ${g(s.remaining_g)} left`, { actions: [undo] })
+      if (after.length > 1) toast(`${g(total)} logged on ${after.length} spools`, { actions })
+      else if (s.remaining_g > 0) toast(`${title(s)} ${s.color_name}: ${g(s.remaining_g)} left`, { actions })
       else
         toast(`${title(s)} ${s.color_name} is empty`, {
           actions: [
@@ -154,6 +171,14 @@ export function PrintSheet({ id, choice, still }: { id?: number; choice?: Compon
         <button type="button" class="link add" onClick={() => setPicking(true)}>
           <Plus /> Another spool for this print
         </button>
+        {keeps &&
+          (more ? (
+            <DetailFields value={details} onValue={setDetails} />
+          ) : (
+            <button type="button" class="link add" onClick={() => setMore(true)}>
+              <Plus /> Title, link, date or notes
+            </button>
+          ))}
       </form>
     </Sheet>
   )

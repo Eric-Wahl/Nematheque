@@ -1,5 +1,5 @@
 import { batch, computed, signal } from '@preact/signals'
-import { api, get, whenSignedOut, type Facets, type Instance, type Rack, type Spool, type User, type Wish } from './api'
+import { api, get, whenSignedOut, type Facets, type Instance, type Print, type Rack, type Spool, type User, type Wish } from './api'
 
 // ---- session ----
 
@@ -14,6 +14,7 @@ export const isAdmin = computed(() => user.value?.role === 'admin')
 export const spools = signal<Spool[] | null>(null)
 export const racks = signal<Rack[] | null>(null)
 export const wishes = signal<Wish[] | null>(null)
+export const prints = signal<Print[] | null>(null) // only loaded once the history is looked at
 export const facets = signal<Facets | null>(null)
 
 const CACHE = 'nematheque:data'
@@ -46,6 +47,21 @@ export async function refresh() {
   if (before !== edits) return refresh()
   batch(() => ((spools.value = s), (racks.value = r), (wishes.value = w)))
   saveCache()
+  if (prints.value) await loadPrints()
+}
+
+export async function loadPrints() {
+  const who = user.value?.id
+  const before = edits
+  const list = await get<Print[]>('/prints')
+  if (who !== user.value?.id) return
+  if (before !== edits) return loadPrints()
+  prints.value = list
+}
+
+export function setPrints(fn: (p: Print[]) => Print[]) {
+  edits++
+  if (prints.value) prints.value = fn(prints.value).sort((a, b) => Date.parse(b.printed_at) - Date.parse(a.printed_at) || b.id - a.id)
 }
 
 export function putSpools(list: Spool[]) {
@@ -92,7 +108,7 @@ export function signedIn(u: User) {
 
 function forget() {
   localStorage.removeItem(CACHE)
-  batch(() => ((user.value = null), (spools.value = null), (racks.value = null), (wishes.value = null)))
+  batch(() => ((user.value = null), (spools.value = null), (racks.value = null), (wishes.value = null), (prints.value = null)))
 }
 
 export async function signOut() {
@@ -153,6 +169,7 @@ export const path = signal(location.pathname)
 export type Sheet =
   | { kind: 'spool'; id: number }
   | { kind: 'print'; id?: number }
+  | { kind: 'job'; id: number }
   | { kind: 'scan'; id: number }
   | { kind: 'add' }
   | { kind: 'filament'; filament: import('./api').Filament; adding?: boolean }
@@ -164,7 +181,7 @@ export type Sheet =
   | { kind: 'move'; ids: number[]; done: () => void }
   | { kind: 'labels'; ids: number[] }
   | { kind: 'share'; ids: number[]; title: string; done: () => void }
-  | { kind: 'confirm'; title: string; text: string; action: string; run: () => Promise<unknown> }
+  | { kind: 'confirm'; title: string; text: string; action: string; ask?: { label: string; hint: string; on: boolean }; run: (yes: boolean) => Promise<unknown> }
 
 export const sheets = signal<Sheet[]>([])
 

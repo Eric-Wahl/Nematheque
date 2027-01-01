@@ -34,7 +34,14 @@ func (s *Server) routes() []route {
 		{"PUT", "/spools/{id}/slot", "Inventory", "Place a spool in a rack", "If the slot is taken the two spools trade places. Returns every spool that moved.", account, nil, SlotInput{}, []Spool{}, (*call).placeSpool},
 		{"POST", "/spools/bulk", "Inventory", "Change several spools at once", "", account, nil, BulkInput{}, nil, (*call).bulkSpools},
 		{"POST", "/spools/labels", "Inventory", "Get the QR codes for labels", "Each code holds a link that opens the spool, for its owner only. It stays the same for the life of the spool.", account, nil, LabelInput{}, []Label{}, (*call).spoolLabels},
-		{"POST", "/prints", "Inventory", "Log a print", "Deducts the weight from each spool. The print itself is not stored.", account, nil, PrintInput{}, []Spool{}, (*call).logPrint},
+		{"POST", "/prints", "Inventory", "Log a print", "Takes the weight from each spool and returns them. With the print history on, the print is also kept: the Location header gives its address, and everything but the weight can be filled in later. With it off, the other fields are ignored.", account, nil, PrintInput{}, []Spool{}, (*call).logPrint},
+
+		{"GET", "/prints", "Print history", "List prints", "Newest first. Nothing is added while the print history is off, see PATCH /me.", account, nil, nil, []Print{}, (*call).listPrints},
+		{"GET", "/prints/{id}", "Print history", "Get a print", "", account, nil, nil, Print{}, (*call).getPrint},
+		{"PATCH", "/prints/{id}", "Print history", "Edit a print", "Only the fields you send change. Correcting a weight can correct the spool by the same difference.", account, nil, PrintPatch{}, PrintChange{}, (*call).updatePrint},
+		{"DELETE", "/prints/{id}", "Print history", "Delete a print", "Returns the spools that got their filament back.", account, []param{
+			{"give_back", "string", "Put the filament back on its spools: all, or the ids of entries in spools, separated by commas. Default: none"},
+		}, nil, []Spool{}, (*call).deletePrint},
 
 		{"GET", "/racks", "Racks", "List racks", "", account, nil, nil, []Rack{}, (*call).listRacks},
 		{"POST", "/racks", "Racks", "Add a rack", "", account, nil, RackInput{}, Rack{}, (*call).createRack},
@@ -66,9 +73,9 @@ func (s *Server) routes() []route {
 		{"DELETE", "/catalog/{id}", "Catalog", "Remove a filament", "Admin only. Spools that use it are kept.", admin, nil, nil, nil, (*call).deleteFilament},
 		{"POST", "/catalog/sync", "Catalog", "Download the latest catalog", "Admin only.", admin, nil, nil, SyncResult{}, (*call).syncCatalog},
 
-		{"GET", "/export", "Backup", "Export everything you own", "Spools, racks and wishlist, with the catalog entries they use. For an admin, also every entry added or edited by hand.", account, nil, nil, Export{}, (*call).exportData},
+		{"GET", "/export", "Backup", "Export everything you own", "Spools, racks, wishlist and print history, with the catalog entries they use. For an admin, also every entry added or edited by hand.", account, nil, nil, Export{}, (*call).exportData},
 		{"POST", "/import", "Backup", "Import an export", "Send the exported file as it is. Nothing changes if any part of it is refused. Only an admin adds entries to the catalog: for anyone else, a filament that is missing here becomes a generic one with the same name and color.", session, []param{
-			{"mode", "string", "add (default), or replace to delete your spools, racks and wishlist first"},
+			{"mode", "string", "add (default), or replace to delete your spools, racks, wishlist and print history first"},
 		}, Export{}, ImportResult{}, (*call).importData},
 
 		{"GET", "/shares", "Sharing", "List share links", "", account, nil, nil, []Share{}, (*call).listShares},

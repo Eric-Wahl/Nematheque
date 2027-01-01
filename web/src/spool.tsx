@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { ExternalLink, Heart, Pencil, Plus, Printer, QrCode, Scale, Trash2 } from 'lucide-preact'
 import { api, get, type Filament, type Spool } from './api'
 import { HARMONIES, hueGap, isNeutral, lchToHex, type Harmony } from './color'
+import { SpoolPrints } from './history'
 import { againBody, attempt, close, g, kg, maker, num, open, patchSpool, putSpools, rackPlace, racks, removeSpools, smooth, spools, title, toast, wishFor } from './store'
 import { Bar, Btn, date, Segmented, Select, Sheet, Skeletons, Spin, Text, Toggle, useBusy } from './ui'
 
@@ -258,6 +259,7 @@ export function SpoolSheet({ id }: { id: number }) {
           options={[['', 'Not in a rack'], ...racks.value.map((r): [string, string] => [String(r.id), r.name])]}
         />
       )}
+      <SpoolPrints id={s.id} />
       <PrintSettings f={f} />
       <Pairs key={s.id} s={s} />
       <section>

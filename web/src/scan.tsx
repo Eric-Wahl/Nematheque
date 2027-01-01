@@ -23,12 +23,12 @@ export function ScanSheet({ id }: { id: number }) {
 }
 
 function WeighSheet({ s, choice, still }: { s: Spool; choice: ComponentChildren; still: boolean }) {
-  const [before] = useState(s.remaining_g)
+  const [before] = useState({ remaining_g: s.remaining_g, weighed_at: s.weighed_at })
   const done = async (now?: Spool) => {
     await close()
     if (now)
       toast(`${title(now)} ${now.color_name}: ${g(now.remaining_g)} left`, {
-        actions: [{ label: 'Undo', run: () => attempt(() => patchSpool(now.id, { remaining_g: before })) }],
+        actions: [{ label: 'Undo', run: () => attempt(() => patchSpool(now.id, before)) }],
       })
   }
   return (

@@ -32,7 +32,7 @@ function compare(m: number) {
 
 const BENCHY = 12 // grams
 
-function Figure({ label, value, note }: { label: string; value: string; note: string }) {
+export function Figure({ label, value, note }: { label: string; value: string; note: string }) {
   return (
     <div>
       <dt>{label}</dt>
@@ -44,7 +44,7 @@ function Figure({ label, value, note }: { label: string; value: string; note: st
   )
 }
 
-function More({ hidden, show }: { hidden: number; show: () => void }) {
+export function More({ hidden, show }: { hidden: number; show: () => void }) {
   if (hidden <= 0) return null
   return (
     <button type="button" class="link more" onClick={show}>

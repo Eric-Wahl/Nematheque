@@ -1,11 +1,12 @@
 import '@fontsource-variable/hanken-grotesk/wght.css'
 import './style.css'
 import { render } from 'preact'
-import { useEffect } from 'preact/hooks'
-import { ChartPie, Heart, Library, Package, Plus, Printer, Settings as Cog } from 'lucide-preact'
+import { useEffect, useState } from 'preact/hooks'
+import { ChartPie, Heart, History as Past, Library, Package, Plus, Printer, Settings as Cog } from 'lucide-preact'
 import { BootError, Mark, Setup, SignIn } from './auth'
 import { AddSheet, Catalog, EditFilamentSheet, FilamentSheet } from './catalog'
 import { FilterSheet, Inventory, MoveSheet, resetInventory } from './inventory'
+import { History, JobSheet } from './history'
 import { LabelSheet } from './labels'
 import { PrintSheet } from './print'
 import { RackSheet, SlotSheet } from './racks'
@@ -15,18 +16,21 @@ import { PublicShare, ShareSheet } from './share'
 import { SpoolSheet } from './spool'
 import { Stats } from './stats'
 import { boot, booted, bootError, close, closeTop, go, instance, open, openScanned, path, sheets, user, type Sheet as SheetT } from './store'
-import { Btn, Sheet, Skeletons, Toasts, useBusy } from './ui'
+import { Btn, Sheet, Skeletons, Toasts, Toggle, useBusy } from './ui'
 import { Wishlist, WishSheet } from './wishlist'
 
 const PAGES = [
   { to: '/', label: 'Inventory', icon: Package, page: Inventory },
   { to: '/catalog', label: 'Catalog', icon: Library, page: Catalog },
   { to: '/wishlist', label: 'Wishlist', icon: Heart, page: Wishlist },
-  { to: '/stats', label: 'Stats', icon: ChartPie, page: Stats }, // small screens reach it from Settings
+  // Small screens reach these two from Settings.
+  { to: '/history', label: 'Print history', icon: Past, page: History },
+  { to: '/stats', label: 'Stats', icon: ChartPie, page: Stats },
   { to: '/settings', label: 'Settings', icon: Cog, page: Settings },
 ]
 
 function Confirm({ sheet }: { sheet: Extract<SheetT, { kind: 'confirm' }> }) {
+  const [yes, setYes] = useState(!!sheet.ask?.on)
   const [busy, run] = useBusy()
   return (
     <Sheet
@@ -42,7 +46,7 @@ function Confirm({ sheet }: { sheet: Extract<SheetT, { kind: 'confirm' }> }) {
             busy={busy}
             onClick={() =>
               run(async () => {
-                await sheet.run()
+                await sheet.run(yes)
                 await close()
               })
             }
@@ -53,6 +57,7 @@ function Confirm({ sheet }: { sheet: Extract<SheetT, { kind: 'confirm' }> }) {
       }
     >
       <p>{sheet.text}</p>
+      {sheet.ask && <Toggle label={sheet.ask.label} hint={sheet.ask.hint} on={yes} onChange={setYes} />}
     </Sheet>
   )
 }
@@ -61,6 +66,7 @@ function renderSheet(s: SheetT) {
   switch (s.kind) {
     case 'spool': return <SpoolSheet id={s.id} />
     case 'print': return <PrintSheet id={s.id} />
+    case 'job': return <JobSheet id={s.id} />
     case 'scan': return <ScanSheet id={s.id} />
     case 'add': return <AddSheet />
     case 'filament': return <FilamentSheet f={s.filament} adding={s.adding} />
@@ -79,7 +85,9 @@ function renderSheet(s: SheetT) {
 const keyOf = (s: SheetT, i: number) => `${i}${s.kind}${'id' in s ? s.id : ''}${s.kind === 'filament' ? s.filament.id : ''}`
 
 function Shell() {
-  const here = PAGES.find((p) => p.to === path.value) ?? PAGES[0]
+  const pages = PAGES.filter((p) => p.to !== '/history' || user.value?.print_history)
+  const here = pages.find((p) => p.to === path.value) ?? PAGES[0]
+  const inside = (to: string) => to === '/stats' || to === '/history'
   const Page = here.page
 
   useEffect(() => {
@@ -112,7 +120,7 @@ function Shell() {
     <a
       key={p.to}
       href={p.to}
-      class={p.to === '/stats' ? 'wide' : p.to === '/settings' && here.to === '/stats' ? 'inside' : undefined}
+      class={inside(p.to) ? 'wide' : p.to === '/settings' && inside(here.to) ? 'inside' : undefined}
       aria-current={p === here ? 'page' : undefined}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey) return
@@ -138,11 +146,11 @@ function Shell() {
             <Plus /> Add a spool <kbd>A</kbd>
           </Btn>
         </div>
-        {PAGES.slice(0, 2).map(link)}
+        {pages.slice(0, 2).map(link)}
         <button type="button" class="fab" aria-label="Log a print" onClick={() => open({ kind: 'print' })}>
           <Printer />
         </button>
-        {PAGES.slice(2).map(link)}
+        {pages.slice(2).map(link)}
       </nav>
       <Page />
       {here.to === '/' && (

@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.0 (2027-01-01)
+
+### Added
+
+- Print history, for those who want it: turn it on in Settings, under Print history. Each logged print is then kept with its date, and can have a title, a description, a link to the model and a failed mark. The weight alone is still enough, and the rest can be filled in later.
+- Correcting the weight of a print offers to correct the spool by the same difference. If you weighed the spool after that print, it is left alone unless you say otherwise.
+- The history is part of the export, and the API has `GET /api/v1/prints`.
+- The empty spool is filled in for many more filaments: when a filament has no weight of its own, the usual one of its brand is suggested.
+- Settings links to the website, [nematheque.com](https://nematheque.com), and to the changelog next to the version.
+
+### Fixed
+
+- Doubtful empty spool weights from the catalog are no longer suggested, such as the 250 g that slicers use by default. Weights you typed yourself do not change.
+- The empty spool of a 1 kg spool is no longer suggested for a mini or bulk spool of the same filament.
+
+### Updating
+
+Pull the new image and restart. The catalog is corrected at the first start. Logging a print works as before until someone turns the history on.
+
+A file exported from 1.2.0 may not import on an older version.
+
 ## 1.1.0 (2027-01-01)
 
 ### Added

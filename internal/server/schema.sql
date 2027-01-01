@@ -13,6 +13,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users (lower(username));
 
 -- Added later than the table. What a scanned label opens first.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS scan_opens TEXT NOT NULL DEFAULT 'print';
+-- Added later than the table. Keep each logged print instead of only taking its weight.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS print_history BOOLEAN NOT NULL DEFAULT false;
 
 -- Two-factor sign-in, added later than the table. The secrets are encrypted.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret BYTEA; -- null when it is off
@@ -107,10 +109,40 @@ CREATE TABLE IF NOT EXISTS spools (
 -- Added later than the table. Printed on labels, and kept by export and import.
 -- 48 random bits in 8 letters and digits: short, so that the QR code stays coarse.
 ALTER TABLE spools ADD COLUMN IF NOT EXISTS code TEXT NOT NULL DEFAULT translate(left(encode(uuid_send(gen_random_uuid()), 'base64'), 8), '+/', 'xy');
+-- Added later than the table. Last time the weight was set by hand, not by a print.
+ALTER TABLE spools ADD COLUMN IF NOT EXISTS weighed_at TIMESTAMPTZ;
 CREATE UNIQUE INDEX IF NOT EXISTS spools_code ON spools(user_id, code);
 CREATE INDEX IF NOT EXISTS spools_user ON spools(user_id);
 CREATE INDEX IF NOT EXISTS spools_filament ON spools(filament_id);
 CREATE UNIQUE INDEX IF NOT EXISTS spools_slot ON spools(rack_id, slot) WHERE rack_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS prints (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  failed BOOLEAN NOT NULL DEFAULT false,
+  printed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS prints_user ON prints(user_id, printed_at);
+
+-- What a print took from each spool. The filament and color are copied: the spool may be deleted.
+CREATE TABLE IF NOT EXISTS print_items (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  print_id BIGINT NOT NULL REFERENCES prints(id) ON DELETE CASCADE,
+  spool_id BIGINT REFERENCES spools(id) ON DELETE SET NULL,
+  filament_id BIGINT NOT NULL REFERENCES filaments(id),
+  label TEXT NOT NULL DEFAULT '',
+  color_name TEXT NOT NULL DEFAULT '',
+  color_hex TEXT NOT NULL DEFAULT '',
+  grams DOUBLE PRECISION NOT NULL,
+  taken_g DOUBLE PRECISION NOT NULL
+);
+CREATE INDEX IF NOT EXISTS print_items_print ON print_items(print_id);
+CREATE INDEX IF NOT EXISTS print_items_spool ON print_items(spool_id);
+CREATE INDEX IF NOT EXISTS print_items_filament ON print_items(filament_id);
 
 CREATE TABLE IF NOT EXISTS wishlist (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

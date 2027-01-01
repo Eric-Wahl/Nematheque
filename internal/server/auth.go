@@ -30,13 +30,14 @@ const (
 )
 
 type User struct {
-	ID        int64     `json:"id"`
-	Username  string    `json:"username"`
-	Role      string    `json:"role"`
-	Disabled  bool      `json:"disabled"`
-	CreatedAt time.Time `json:"created_at"`
-	TwoFactor bool      `json:"two_factor"`
-	ScanOpens string    `json:"scan_opens"` // print or weigh: what a scanned label opens first
+	ID           int64     `json:"id"`
+	Username     string    `json:"username"`
+	Role         string    `json:"role"`
+	Disabled     bool      `json:"disabled"`
+	CreatedAt    time.Time `json:"created_at"`
+	TwoFactor    bool      `json:"two_factor"`
+	ScanOpens    string    `json:"scan_opens"`    // print or weigh: what a scanned label opens first
+	PrintHistory bool      `json:"print_history"` // keep each logged print
 }
 
 // ---- secrets ----
@@ -142,11 +143,11 @@ var errTooMany = &apiError{http.StatusTooManyRequests, "Too many attempts. Try a
 
 // ---- authentication ----
 
-const userCols = `u.id, u.username, u.role, u.disabled, u.created_at, u.totp_secret IS NOT NULL, u.scan_opens`
+const userCols = `u.id, u.username, u.role, u.disabled, u.created_at, u.totp_secret IS NOT NULL, u.scan_opens, u.print_history`
 
 func scanUser(sc interface{ Scan(...any) error }, extra ...any) (*User, error) {
 	var u User
-	err := sc.Scan(append([]any{&u.ID, &u.Username, &u.Role, &u.Disabled, &u.CreatedAt, &u.TwoFactor, &u.ScanOpens}, extra...)...)
+	err := sc.Scan(append([]any{&u.ID, &u.Username, &u.Role, &u.Disabled, &u.CreatedAt, &u.TwoFactor, &u.ScanOpens, &u.PrintHistory}, extra...)...)
 	return &u, err
 }
 
@@ -392,7 +393,8 @@ func (s *Server) setPassword(ctx context.Context, id int64, pw string) error {
 }
 
 type MePatch struct {
-	ScanOpens *string `json:"scan_opens"` // print or weigh
+	ScanOpens    *string `json:"scan_opens"`    // print or weigh
+	PrintHistory *bool   `json:"print_history"` // turning it off keeps the prints already there
 }
 
 func (c *call) updateMe() (any, error) {
@@ -408,6 +410,12 @@ func (c *call) updateMe() (any, error) {
 			return nil, err
 		}
 		c.user.ScanOpens = *v
+	}
+	if v := in.PrintHistory; v != nil {
+		if _, err := c.s.db.Exec(c.ctx(), `UPDATE users SET print_history=$1 WHERE id=$2`, *v, c.user.ID); err != nil {
+			return nil, err
+		}
+		c.user.PrintHistory = *v
 	}
 	return c.user, nil
 }

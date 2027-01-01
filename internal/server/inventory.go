@@ -36,10 +36,11 @@ type Spool struct {
 	CreatedAt  time.Time   `json:"created_at"`
 	UpdatedAt  time.Time   `json:"updated_at"`
 	LastUsedAt *time.Time  `json:"last_used_at"`
+	WeighedAt  *time.Time  `json:"weighed_at"` // last time the weight was set by hand, not by a print
 }
 
 const spoolSelect = `SELECT ` + filamentCols + `, s.id, s.label, s.color_name, s.color_hex, s.initial_g, s.remaining_g, s.spool_g,
-	s.rack_id, s.slot, s.loaded, s.notes, s.created_at, s.updated_at, s.last_used_at, s.code, f.edited
+	s.rack_id, s.slot, s.loaded, s.notes, s.created_at, s.updated_at, s.last_used_at, s.weighed_at, s.code, f.edited
 	FROM spools s JOIN filaments f ON f.id=s.filament_id `
 
 // applyColor resolves the colour chosen on a spool or wish over the catalog one.
@@ -59,7 +60,7 @@ func scanSpool(r pgx.Row) (*Spool, error) {
 	var hex string
 	var edited bool
 	f, err := scanFilament(r, &sp.ID, &sp.Label, &sp.ColorName, &hex, &sp.InitialG, &sp.RemainingG, &sp.SpoolG,
-		&sp.RackID, &sp.Slot, &sp.Loaded, &sp.Notes, &sp.CreatedAt, &sp.UpdatedAt, &sp.LastUsedAt, &sp.Code, &edited)
+		&sp.RackID, &sp.Slot, &sp.Loaded, &sp.Notes, &sp.CreatedAt, &sp.UpdatedAt, &sp.LastUsedAt, &sp.WeighedAt, &sp.Code, &edited)
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +69,9 @@ func scanSpool(r pgx.Row) (*Spool, error) {
 	if sp.SpoolG == nil {
 		// A catalog entry edited by an admin wins over the brand table, which wins over the imported data.
 		tare := f.SpoolG
+		if !edited && !catalog.SameSize(sp.InitialG, f.WeightG) {
+			tare = 0 // a mini or bulk spool of the same filament weighs something else
+		}
 		if usual := catalog.EmptySpool(f.Brand, sp.Label, sp.InitialG); usual > 0 && !(edited && tare > 0) {
 			tare = usual
 		}
@@ -237,6 +241,8 @@ type SpoolPatch struct {
 	SpoolG     Opt[int] `json:"spool_g"`
 	Loaded     *bool    `json:"loaded"`
 	Notes      *string  `json:"notes"`
+	// Set on its own when remaining_g changes. Send the earlier value with the earlier weight to undo that.
+	WeighedAt Opt[time.Time] `json:"weighed_at"`
 }
 
 func (c *call) updateSpool() (any, error) {
@@ -255,8 +261,9 @@ func (c *call) updateSpool() (any, error) {
 		var initial, remaining float64
 		var spoolG *int
 		var loaded bool
-		if err := tx.QueryRow(c.ctx(), `SELECT filament_id,label,color_name,color_hex,initial_g,remaining_g,spool_g,loaded,notes FROM spools WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, c.user.ID).
-			Scan(&filament, &label, &name, &hex, &initial, &remaining, &spoolG, &loaded, &notes); err != nil {
+		var weighed *time.Time
+		if err := tx.QueryRow(c.ctx(), `SELECT filament_id,label,color_name,color_hex,initial_g,remaining_g,spool_g,loaded,notes,weighed_at FROM spools WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, c.user.ID).
+			Scan(&filament, &label, &name, &hex, &initial, &remaining, &spoolG, &loaded, &notes, &weighed); err != nil {
 			return err
 		}
 		if in.FilamentID != nil && *in.FilamentID != filament {
@@ -296,6 +303,17 @@ func (c *call) updateSpool() (any, error) {
 				return err
 			}
 			remaining = *in.RemainingG
+			now := time.Now()
+			weighed = &now
+		}
+		if in.WeighedAt.Set {
+			weighed = nil
+			if !in.WeighedAt.Null {
+				if in.WeighedAt.V.After(time.Now().Add(time.Minute)) {
+					return invalid("A spool cannot be weighed in the future")
+				}
+				weighed = &in.WeighedAt.V
+			}
 		}
 		if in.SpoolG.Set {
 			spoolG = nil
@@ -312,8 +330,13 @@ func (c *call) updateSpool() (any, error) {
 		if initial = math.Max(initial, remaining); initial == 0 {
 			return invalid("Weight must be more than 0 g")
 		}
-		if _, err := tx.Exec(c.ctx(), `UPDATE spools SET filament_id=$1,label=$2,color_name=$3,color_hex=$4,initial_g=$5,remaining_g=$6,spool_g=$7,loaded=$8,notes=$9,updated_at=now() WHERE id=$10`,
-			filament, label, name, hex, tenth(initial), tenth(remaining), spoolG, loaded, notes, id); err != nil {
+		if _, err := tx.Exec(c.ctx(), `UPDATE spools SET filament_id=$1,label=$2,color_name=$3,color_hex=$4,initial_g=$5,remaining_g=$6,spool_g=$7,loaded=$8,notes=$9,weighed_at=$10,updated_at=now() WHERE id=$11`,
+			filament, label, name, hex, tenth(initial), tenth(remaining), spoolG, loaded, notes, weighed, id); err != nil {
+			return err
+		}
+		// A corrected color or filament is corrected in the print history too.
+		if _, err := tx.Exec(c.ctx(), `UPDATE print_items SET filament_id=$1,label=$2,color_name=$3,color_hex=$4 WHERE spool_id=$5 AND (filament_id,label,color_name,color_hex) IS DISTINCT FROM ($1,$2,$3,$4)`,
+			filament, label, name, hex, id); err != nil {
 			return err
 		}
 		out, err = scanSpool(tx.QueryRow(c.ctx(), spoolSelect+`WHERE s.id=$1`, id))
@@ -368,52 +391,10 @@ func (c *call) weighSpool() (any, error) {
 		return nil, invalid(fmt.Sprintf("That is less than the empty spool (%d g)", *tare))
 	}
 	left := tenth(in.GrossG - float64(*tare))
-	if err := mustAffect(c.s.db.Exec(c.ctx(), `UPDATE spools SET remaining_g=$1, initial_g=greatest(initial_g,$1), spool_g=coalesce($2,spool_g), updated_at=now() WHERE id=$3 AND user_id=$4`, left, in.SpoolG, id, c.user.ID)); err != nil {
+	if err := mustAffect(c.s.db.Exec(c.ctx(), `UPDATE spools SET remaining_g=$1, initial_g=greatest(initial_g,$1), spool_g=coalesce($2,spool_g), weighed_at=now(), updated_at=now() WHERE id=$3 AND user_id=$4`, left, in.SpoolG, id, c.user.ID)); err != nil {
 		return nil, err
 	}
 	return c.oneSpool(id)
-}
-
-type PrintItem struct {
-	SpoolID int64   `json:"spool_id"`
-	Grams   float64 `json:"grams"`
-}
-
-type PrintInput struct {
-	Items []PrintItem `json:"items"` // one entry per spool used by the print
-}
-
-// logPrint deducts a finished print. The job itself is not stored.
-func (c *call) logPrint() (any, error) {
-	var in PrintInput
-	if err := c.read(&in); err != nil {
-		return nil, err
-	}
-	if len(in.Items) == 0 || len(in.Items) > 32 {
-		return nil, invalid("Give 1 to 32 spools")
-	}
-	// A fixed order keeps two prints logged at once from blocking each other.
-	slices.SortFunc(in.Items, func(a, b PrintItem) int { return int(a.SpoolID - b.SpoolID) })
-	var out []*Spool
-	err := c.s.tx(c.ctx(), func(tx pgx.Tx) (err error) {
-		ids := []int64{}
-		for _, it := range in.Items {
-			if err := grams("Print weight", it.Grams); err != nil {
-				return err
-			}
-			if it.Grams == 0 {
-				return invalid("Print weight must be more than 0 g")
-			}
-			// Estimates drift, so going past the end empties the spool.
-			if err := mustAffect(tx.Exec(c.ctx(), `UPDATE spools SET remaining_g=greatest(0, round((remaining_g-$1)::numeric,1)::float8), last_used_at=now(), updated_at=now() WHERE id=$2 AND user_id=$3`, it.Grams, it.SpoolID, c.user.ID)); err != nil {
-				return err
-			}
-			ids = append(ids, it.SpoolID)
-		}
-		out, err = c.spoolsByID(tx, ids)
-		return err
-	})
-	return out, err
 }
 
 type BulkInput struct {
@@ -750,6 +731,16 @@ func (c *call) listWishes() (any, error) {
 	return collect(rows, err, func(r pgx.Rows) (*Wish, error) { return scanWish(r, nil) })
 }
 
+// link checks an optional web address.
+func link(s string) (string, error) {
+	s, err := text("Link", s, 0, 1000)
+	// Anything else, such as javascript:, would run when clicked.
+	if l := strings.ToLower(s); err == nil && l != "" && !strings.HasPrefix(l, "https://") && !strings.HasPrefix(l, "http://") {
+		err = invalid("The link must start with https://")
+	}
+	return s, err
+}
+
 type WishInput struct {
 	FilamentID int64    `json:"filament_id"`
 	Label      string   `json:"label"`
@@ -785,12 +776,8 @@ func (in *WishInput) validate() (err error) {
 	if in.Notes, err = text("Notes", in.Notes, 0, 2000); err != nil {
 		return err
 	}
-	if in.URL, err = text("Link", in.URL, 0, 1000); err != nil {
+	if in.URL, err = link(in.URL); err != nil {
 		return err
-	}
-	// Anything else, such as javascript:, would run when clicked.
-	if l := strings.ToLower(in.URL); l != "" && !strings.HasPrefix(l, "https://") && !strings.HasPrefix(l, "http://") {
-		return invalid("The link must start with https://")
 	}
 	in.ColorName, in.ColorHex, err = customColor(in.ColorName, in.ColorHex)
 	return err

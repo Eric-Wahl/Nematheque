@@ -1,7 +1,9 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { ChartPie, ChevronRight, Copy, Download, ExternalLink, RefreshCw, Trash2, Upload } from 'lucide-preact'
+import { ChartPie, ChevronRight, Copy, Download, ExternalLink, History, RefreshCw, Trash2, Upload } from 'lucide-preact'
 import { api, get, type Export, type ImportResult, type Token, type User } from './api'
-import { attempt, facets, go, instance, isAdmin, loadFacets, open, racks, refresh, signOut, spools, toast, user, wishes } from './store'
+import { attempt, facets, go, instance, isAdmin, loadFacets, loadPrints, open, prints, racks, refresh, signOut, spools, toast, user, wishes } from './store'
+import { HistorySetting } from './history'
 import { ScanSetting } from './scan'
 import { copy, ShareLinks } from './share'
 import { Credit } from './spool'
@@ -14,18 +16,16 @@ export function Settings() {
       <div class="top">
         <h1>Settings</h1>
       </div>
-      <a
-        class="jump"
-        href="/stats"
-        onClick={(e) => {
-          if (e.metaKey || e.ctrlKey || e.shiftKey) return
-          e.preventDefault()
-          go('/stats')
-        }}
-      >
+      {user.value?.print_history && (
+        <Jump to="/history">
+          <History /> Print history <ChevronRight />
+        </Jump>
+      )}
+      <Jump to="/stats">
         <ChartPie /> Stats <ChevronRight />
-      </a>
+      </Jump>
       <Account />
+      <HistorySetting />
       <ScanSetting />
       <section class="block">
         <h2>Share links</h2>
@@ -37,15 +37,38 @@ export function Settings() {
       {isAdmin.value && <Users />}
       {isAdmin.value && <CatalogUpdate />}
       <p class="hint">
-        Nêmathèque {instance.value?.version}, open source on{' '}
+        Nêmathèque {instance.value?.version} (
+        <a href="https://nematheque.com/changelog/" target="_blank" rel="noreferrer">
+          changelog
+        </a>
+        ), open source on{' '}
         <a href="https://github.com/Eric-Wahl/Nematheque" target="_blank" rel="noreferrer">
           GitHub <ExternalLink />
+        </a>
+        . Guides and news on{' '}
+        <a href="https://nematheque.com/" target="_blank" rel="noreferrer">
+          nematheque.com <ExternalLink />
         </a>
       </p>
       <Credit />
     </main>
   )
 }
+
+/** To a page that has no place in the bar of a small screen. */
+const Jump = ({ to, children }: { to: string; children: ComponentChildren }) => (
+  <a
+    class="jump"
+    href={to}
+    onClick={(e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return
+      e.preventDefault()
+      go(to)
+    }}
+  >
+    {children}
+  </a>
+)
 
 function Account() {
   const [current, setCurrent] = useState('')
@@ -105,8 +128,8 @@ function Account() {
 
 const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
 const listed = (parts: string[]) => (parts.length < 2 ? (parts[0] ?? 'nothing') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
-const contents = (s: number, r: number, w: number, c = 0) =>
-  listed([s && plural(s, 'spool'), r && plural(r, 'rack'), w && plural(w, 'wish', 'wishes'), c && plural(c, 'catalog entry', 'catalog entries')].filter((x): x is string => !!x))
+const contents = (s: number, r: number, w: number, p = 0, c = 0) =>
+  listed([s && plural(s, 'spool'), r && plural(r, 'rack'), w && plural(w, 'wish', 'wishes'), p && plural(p, 'print'), c && plural(c, 'catalog entry', 'catalog entries')].filter((x): x is string => !!x))
 
 function Backup() {
   const picker = useRef<HTMLInputElement>(null)
@@ -114,7 +137,7 @@ function Backup() {
   const [mode, setMode] = useState<'add' | 'replace'>('add')
   const [exporting, runExport] = useBusy()
   const [importing, runImport] = useBusy()
-  const owned = [spools.value?.length ?? 0, racks.value?.length ?? 0, wishes.value?.length ?? 0] as const
+  const owned = [spools.value?.length ?? 0, racks.value?.length ?? 0, wishes.value?.length ?? 0, prints.value?.length ?? 0] as const
   const empty = !owned.some(Boolean)
 
   const save = () =>
@@ -132,6 +155,7 @@ function Backup() {
       if (!f) return
       const data = await f.text().then(JSON.parse).catch(() => null)
       if (data?.app !== 'nematheque' || ![data.spools, data.racks, data.wishlist, data.catalog].every(Array.isArray)) throw new Error('This file is not a Nêmathèque export')
+      await loadPrints() // to say what replacing would delete
       setMode('add')
       setFile(data)
     })
@@ -139,7 +163,7 @@ function Backup() {
   const load = async () => {
     const r = await api<ImportResult>('POST', `/import?mode=${mode}`, file)
     setFile(null)
-    toast(`Imported ${contents(r.spools, r.racks, r.wishes, r.catalog)}` + (r.generic ? `. ${r.generic} not in this catalog, kept as generic` : ''))
+    toast(`Imported ${contents(r.spools, r.racks, r.wishes, r.prints, r.catalog)}` + (r.generic ? `. ${r.generic} not in this catalog, kept as generic` : ''))
     await Promise.all([refresh(), loadFacets()])
   }
 
@@ -147,7 +171,7 @@ function Backup() {
     <section class="block">
       <h2>Export and import</h2>
       <p>
-        One file with your spools, racks and wishlist{isAdmin.value && ', and the filaments you added or edited in the catalog'}. Keep it as a backup or move it to another server.
+        One file with your spools, racks, wishlist and print history{isAdmin.value && ', and the filaments you added or edited in the catalog'}. Keep it as a backup or move it to another server.
       </p>
       <div class="actions">
         <Btn busy={exporting} onClick={save}>
@@ -170,7 +194,7 @@ function Backup() {
       {file && (
         <div class="panel">
           <p>
-            Exported on {date(file.exported_at)}: {contents(file.spools.length, file.racks.length, file.wishlist.length, isAdmin.value ? file.catalog.filter((f) => f.edited && !f.hidden).length : 0)}.
+            Exported on {date(file.exported_at)}: {contents(file.spools.length, file.racks.length, file.wishlist.length, file.prints?.length ?? 0, isAdmin.value ? file.catalog.filter((f) => f.edited && !f.hidden).length : 0)}.
           </p>
           {!empty && (
             <>
