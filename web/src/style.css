@@ -146,7 +146,7 @@ input[type='color'] { width: 100%; height: 46px; padding: 5px; border: 0; border
 .bar > span { display: block; height: 100%; border-radius: 3px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .22); transition: width .3s; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 370px), 1fr)); gap: 8px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 8px; }
-.card { position: relative; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 13px 8px 13px 14px; border-radius: 16px; background: var(--card); content-visibility: auto; contain-intrinsic-size: auto 88px; }
+.card { position: relative; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 13px 8px 13px 14px; border-radius: 16px; background: var(--card); content-visibility: auto; contain-intrinsic-size: auto 61px; }
 .hit { position: absolute; inset: 0; border-radius: 16px; }
 .hit:focus-visible { outline-offset: -2px; }
 .info { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
@@ -163,7 +163,7 @@ input[type='color'] { width: 100%; height: 46px; padding: 5px; border: 0; border
 .tick svg { width: 16px; stroke-width: 3; }
 .picked { box-shadow: inset 0 0 0 2px var(--text); }
 .tile .info { flex: none; }
-.tile { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; contain-intrinsic-size: auto 176px; }
+.tile { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; contain-intrinsic-size: auto 145px; }
 .tile .icon, .tile .tick { position: absolute; top: 6px; right: 6px; margin: 0; }
 .tile .tick { top: 12px; right: 12px; }
 .number { min-width: 26px; text-align: center; color: var(--soft); }
@@ -249,9 +249,7 @@ input[type='color'] { width: 100%; height: 46px; padding: 5px; border: 0; border
 .pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .bars { display: grid; gap: 2px; margin: -6px -8px; }
 .bars button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; width: 100%; padding: 7px 8px; border-radius: 10px; text-align: left; font-weight: 550; }
-.bars .cap { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cap { display: inline-block; }
-.cap::first-letter { text-transform: uppercase; }
+.bars .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bars i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: linear-gradient(var(--text), var(--text)) 0 / calc(var(--part) * 100%) 100% no-repeat #303030; }
 .stack { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; }
 .stack i { min-width: 4px; }

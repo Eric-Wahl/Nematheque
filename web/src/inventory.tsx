@@ -276,7 +276,7 @@ export function Inventory() {
                 </small>
               </h2>
             )}
-            <div class={view.value === 'grid' ? 'tiles' : 'cards'}>
+            <div key={view.value} class={view.value === 'grid' ? 'tiles' : 'cards'}>
               {items.map((s) => (
                 <Card key={s.id} s={s} grid={view.value === 'grid'} />
               ))}

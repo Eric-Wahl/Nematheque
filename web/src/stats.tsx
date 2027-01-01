@@ -67,7 +67,7 @@ function Bars({ title, rows }: { title: string; rows: Row[] }) {
         {rows.slice(0, max).map((r) => (
           <li key={r.name}>
             <button type="button" onClick={() => showOnly(r.filter ?? {})}>
-              <span class="cap">{r.name}</span>
+              <span class="name">{r.name}</span>
               <span>
                 {r.value} {r.note && <small>{r.note}</small>}
               </span>
@@ -246,7 +246,7 @@ export function Stats() {
       .sort((a, b) => b.size - a.size)
   const byCount = (key: 'brand' | 'finish', of: (s: Spool) => string[]): Row[] =>
     tally(list, of)
-      .map(([name, l]) => ({ name: name === 'Generic' ? 'Other brands' : name, size: l.length, value: spoolsText(l.length), note: kg(sum(l, (s) => s.remaining_g)), filter: { [key]: [name] } }))
+      .map(([name, l]) => ({ name: name === 'Generic' ? 'Other brands' : key === 'finish' ? name[0].toUpperCase() + name.slice(1) : name, size: l.length, value: spoolsText(l.length), note: kg(sum(l, (s) => s.remaining_g)), filter: { [key]: [name] } }))
       .sort((a, b) => b.size - a.size || a.name.localeCompare(b.name))
 
   return (

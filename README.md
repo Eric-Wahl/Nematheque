@@ -2,6 +2,8 @@
 
 A self-hosted filament inventory for 3D printing. Pick a spool, type the weight of the print, done.
 
+![Inventory as a grid of spools](media/inventory.webp)
+
 - Inventory as a list, a grid or your real racks, with drag and drop
 - 17,000 filaments from 187 brands built in, with colors and print settings when the source has them
 - Search and sort by color, and find what goes with a color among the spools you own
@@ -14,6 +16,21 @@ A self-hosted filament inventory for 3D printing. Pick a spool, type the weight 
 - REST API with tokens, documented with Swagger at `/docs`
 
 It is one static binary in an empty (`scratch`) image, next to PostgreSQL.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Spools placed in two racks](media/racks.webp) Your real racks | ![A spool with its print settings and matching colors](media/spool.webp) A spool and what goes with it |
+| ![Weight, length, materials and brands](media/stats.webp) Stats | ![Wheel with one slice per spool](media/wheel.webp) The whole collection |
+
+On a phone:
+
+| | | | |
+|---|---|---|---|
+| ![Inventory on a phone](media/phone-inventory.webp) | ![Choosing the spool used for a print](media/phone-print.webp) | ![A spool on a phone](media/phone-spool.webp) | ![Collection wheel on a phone](media/phone-wheel.webp) |
+
+The screenshots use sample data. There is also one of the [catalog](media/catalog.webp).
 
 ## Install
 

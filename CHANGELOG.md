@@ -10,6 +10,10 @@
 - Export and import in Settings: one file with your spools, racks and wishlist, plus the filaments an admin added or edited in the catalog. Importing can add to what you have or replace it.
 - `GET /api/v1/export`, which also works with a read-only token, for automatic backups.
 
+### Fixed
+
+- On Safari and iPhone, cards could keep the wrong height after switching between list and grid.
+
 ### Updating
 
 Pull the new image and restart.
