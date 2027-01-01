@@ -36,6 +36,7 @@ type User struct {
 	Disabled  bool      `json:"disabled"`
 	CreatedAt time.Time `json:"created_at"`
 	TwoFactor bool      `json:"two_factor"`
+	ScanOpens string    `json:"scan_opens"` // print or weigh: what a scanned label opens first
 }
 
 // ---- secrets ----
@@ -141,11 +142,11 @@ var errTooMany = &apiError{http.StatusTooManyRequests, "Too many attempts. Try a
 
 // ---- authentication ----
 
-const userCols = `u.id, u.username, u.role, u.disabled, u.created_at, u.totp_secret IS NOT NULL`
+const userCols = `u.id, u.username, u.role, u.disabled, u.created_at, u.totp_secret IS NOT NULL, u.scan_opens`
 
 func scanUser(sc interface{ Scan(...any) error }, extra ...any) (*User, error) {
 	var u User
-	err := sc.Scan(append([]any{&u.ID, &u.Username, &u.Role, &u.Disabled, &u.CreatedAt, &u.TwoFactor}, extra...)...)
+	err := sc.Scan(append([]any{&u.ID, &u.Username, &u.Role, &u.Disabled, &u.CreatedAt, &u.TwoFactor, &u.ScanOpens}, extra...)...)
 	return &u, err
 }
 
@@ -388,6 +389,27 @@ func (s *Server) setPassword(ctx context.Context, id int64, pw string) error {
 		_, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id)
 		return err
 	})
+}
+
+type MePatch struct {
+	ScanOpens *string `json:"scan_opens"` // print or weigh
+}
+
+func (c *call) updateMe() (any, error) {
+	var in MePatch
+	if err := c.read(&in); err != nil {
+		return nil, err
+	}
+	if v := in.ScanOpens; v != nil {
+		if *v != "print" && *v != "weigh" {
+			return nil, invalid("A scan can open print or weigh")
+		}
+		if _, err := c.s.db.Exec(c.ctx(), `UPDATE users SET scan_opens=$1 WHERE id=$2`, *v, c.user.ID); err != nil {
+			return nil, err
+		}
+		c.user.ScanOpens = *v
+	}
+	return c.user, nil
 }
 
 func (c *call) logoutEverywhere() (any, error) {

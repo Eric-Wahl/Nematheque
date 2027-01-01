@@ -9,6 +9,7 @@ import { FilterSheet, Inventory, MoveSheet, resetInventory } from './inventory'
 import { LabelSheet } from './labels'
 import { PrintSheet } from './print'
 import { RackSheet, SlotSheet } from './racks'
+import { ScanSheet } from './scan'
 import { Settings } from './settings'
 import { PublicShare, ShareSheet } from './share'
 import { SpoolSheet } from './spool'
@@ -60,6 +61,7 @@ function renderSheet(s: SheetT) {
   switch (s.kind) {
     case 'spool': return <SpoolSheet id={s.id} />
     case 'print': return <PrintSheet id={s.id} />
+    case 'scan': return <ScanSheet id={s.id} />
     case 'add': return <AddSheet />
     case 'filament': return <FilamentSheet f={s.filament} adding={s.adding} />
     case 'edit-filament': return <EditFilamentSheet f={s.filament} done={s.done} />

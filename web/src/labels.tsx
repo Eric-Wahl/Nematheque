@@ -163,7 +163,7 @@ const NFC_ERRORS: Record<string, string> = {
   NetworkError: 'The tag moved too soon. Hold it still and try again',
 }
 
-function TagSheet({ items, choice }: { items: { label: Label; spool: Spool }[]; choice: ComponentChildren }) {
+function TagSheet({ items, choice, still }: { items: { label: Label; spool: Spool }[]; choice: ComponentChildren; still: boolean }) {
   const [at, setAt] = useState(0)
   const [state, setState] = useState<'idle' | 'waiting' | 'done'>('idle')
   const [problem, setProblem] = useState('')
@@ -211,6 +211,7 @@ function TagSheet({ items, choice }: { items: { label: Label; spool: Spool }[]; 
 
   return (
     <Sheet
+      still={still}
       title={items.length > 1 ? `NFC tag ${at + 1} of ${items.length}` : 'NFC tag'}
       footer={
         !Writer ? (
@@ -281,6 +282,7 @@ function TagSheet({ items, choice }: { items: { label: Label; spool: Spool }[]; 
 export function LabelSheet({ ids }: { ids: number[] }) {
   const [codes, setCodes] = useState<Label[] | null>(null)
   const [skip, setSkip] = useState(0)
+  const [moved, setMoved] = useState(false) // between QR and NFC: the sheet stays in place
   const [preview, setPreview] = useState<string[]>([])
   const [busy, run] = useBusy()
   const key = STOCK[stockPref.value] ? stockPref.value : '50x30'
@@ -327,17 +329,18 @@ export function LabelSheet({ ids }: { ids: number[] }) {
     <Segmented
       label="Kind of label"
       value={kindPref.value}
-      onValue={(v) => (kindPref.value = v)}
+      onValue={(v) => (setMoved(true), (kindPref.value = v))}
       options={[
         { value: 'qr', label: 'QR code' },
         { value: 'nfc', label: 'NFC tag' },
       ]}
     />
   )
-  if (kindPref.value === 'nfc') return <TagSheet items={items} choice={choice} />
+  if (kindPref.value === 'nfc') return <TagSheet items={items} choice={choice} still={moved} />
 
   return (
     <Sheet
+      still={moved}
       title={ids.length === 1 ? 'QR label' : `${ids.length} QR labels`}
       footer={
         <>

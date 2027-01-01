@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { ExternalLink, Heart, Pencil, Plus, Printer, QrCode, Scale, Trash2 } from 'lucide-preact'
 import { api, get, type Filament, type Spool } from './api'
@@ -39,7 +40,8 @@ export function PrintSettings({ f }: { f: Filament }) {
   )
 }
 
-function WeightForm({ s, done }: { s: Spool; done: () => void }) {
+/** Inside the spool page, or laid out by its parent when children are given. */
+export function WeightForm({ s, done, children }: { s: Spool; done: (now?: Spool) => void; children?: (form: ComponentChildren, submit: ComponentChildren) => ComponentChildren }) {
   const [mode, setMode] = useState<'scale' | 'left'>('scale')
   const [gross, setGross] = useState('')
   const [tare, setTare] = useState(s.spool_g ? String(s.spool_g) : '')
@@ -51,16 +53,23 @@ function WeightForm({ s, done }: { s: Spool; done: () => void }) {
     e.preventDefault()
     if (!ok) return
     run(async () => {
-      if (mode === 'left') await patchSpool(s.id, { remaining_g: net })
+      let now: Spool
+      if (mode === 'left') now = await patchSpool(s.id, { remaining_g: net })
       else {
         const known = num(tare) === s.spool_g
-        putSpools([await api<Spool>('POST', `/spools/${s.id}/weigh`, { gross_g: num(gross), ...(known ? {} : { spool_g: Math.round(num(tare)) }) })])
+        now = await api<Spool>('POST', `/spools/${s.id}/weigh`, { gross_g: num(gross), ...(known ? {} : { spool_g: Math.round(num(tare)) }) })
+        putSpools([now])
       }
-      done()
+      done(now)
     })
   }
-  return (
-    <form class="panel" onSubmit={save}>
+  const submit = (
+    <Btn kind="main" class="grow" type="submit" form="weigh" busy={busy} disabled={!ok}>
+      {ok ? `Set to ${g(net)}` : 'Set weight'}
+    </Btn>
+  )
+  const form = (
+    <form id="weigh" class={children ? '' : 'panel'} onSubmit={save}>
       <Segmented
         label="How to enter the weight"
         value={mode}
@@ -81,14 +90,15 @@ function WeightForm({ s, done }: { s: Spool; done: () => void }) {
       ) : (
         <Text label="Filament left" unit="g" inputMode="decimal" value={left} onValue={setLeft} placeholder={String(s.remaining_g)} />
       )}
-      <div class="actions">
-        <Btn onClick={done}>Cancel</Btn>
-        <Btn kind="main" class="grow" type="submit" busy={busy} disabled={!ok}>
-          {ok ? `Set to ${g(net)}` : 'Set weight'}
-        </Btn>
-      </div>
+      {!children && (
+        <div class="actions">
+          <Btn onClick={() => done()}>Cancel</Btn>
+          {submit}
+        </div>
+      )}
     </form>
   )
+  return <>{children ? children(form, submit) : form}</>
 }
 
 function EditForm({ s, done }: { s: Spool; done: () => void }) {

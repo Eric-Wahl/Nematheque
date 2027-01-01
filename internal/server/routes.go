@@ -13,6 +13,7 @@ func (s *Server) routes() []route {
 		{"POST", "/auth/register", "Account", "Create an account", "Only when registration is open.", public, nil, Credentials{}, User{}, (*call).register},
 		{"POST", "/auth/logout", "Account", "Sign out", "", public, nil, nil, nil, (*call).logout},
 		{"GET", "/me", "Account", "Current user", "", account, nil, nil, User{}, func(c *call) (any, error) { return c.user, nil }},
+		{"PATCH", "/me", "Account", "Change your preferences", "", session, nil, MePatch{}, User{}, (*call).updateMe},
 		{"POST", "/me/password", "Account", "Change the password", "Signs out every other session.", session, nil, PasswordChange{}, nil, (*call).changePassword},
 		{"POST", "/me/logout-everywhere", "Account", "Sign out every other session", "", session, nil, nil, nil, (*call).logoutEverywhere},
 		{"GET", "/me/2fa", "Account", "Two-factor status", "", session, nil, nil, TwoFactor{}, (*call).twoFactor},

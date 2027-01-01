@@ -8,6 +8,7 @@
 - Stats page: weight, length, materials, brands and colors, what is running out or forgotten, and a wheel of the whole collection. In the sidebar on a computer, at the top of Settings on a phone.
 - QR labels: print one for a spool or for a whole selection, on a label printer or on A4 and US Letter sheets. Scanning it with a phone opens the spool, ready to log a print.
 - NFC tags: write the same link to a blank sticker from Chrome on Android, then tap it instead of scanning.
+- A scan or tap opens two panels, Log a print and Weigh. Each user picks in Settings which one comes first.
 - Two-factor sign-in with any authenticator app, such as Authy. Each user chooses to turn it on, and gets recovery codes in case they lose their phone.
 - Export and import in Settings: one file with your spools, racks and wishlist, plus the filaments an admin added or edited in the catalog. Importing can add to what you have or replace it.
 - `GET /api/v1/export`, which also works with a read-only token, for automatic backups.

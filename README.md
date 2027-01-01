@@ -95,7 +95,9 @@ Open a spool and choose QR label or NFC tag, or select several in the inventory.
 
 NFC tags are written from Chrome on an Android phone, over https. Blank NTAG213 or NTAG215 stickers are enough. From an iPhone, copy the link and write it with an app such as NFC Tools. Any recent phone can then read the tag.
 
-Scanning or tapping opens the spool for its owner only. Anyone else has to sign in, and then sees nothing of it.
+Scanning or tapping opens two panels, Log a print and Weigh. Choose which one comes first in Settings, under Labels and tags.
+
+It opens the spool for its owner only. Anyone else has to sign in, and then sees nothing of it.
 
 ## Two-factor sign-in
 

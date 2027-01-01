@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
 import { Plus, X } from 'lucide-preact'
 import { api, type Spool } from './api'
@@ -8,7 +9,7 @@ import { Bar, Btn, finePointer, focusOnce, SearchBox, Sheet, Skeletons, Spin, us
 const used = (s: Spool) => s.last_used_at ?? s.created_at
 
 /** Pick a spool, type the weight, done. Several spools for a multicolor print. */
-export function PrintSheet({ id }: { id?: number }) {
+export function PrintSheet({ id, choice, still }: { id?: number; choice?: ComponentChildren; still?: boolean }) {
   const [rows, setRows] = useState<{ id: number; grams: string }[]>(id ? [{ id, grams: '' }] : [])
   const [picking, setPicking] = useState(!id)
   const [q, setQ] = useState('')
@@ -101,13 +102,15 @@ export function PrintSheet({ id }: { id?: number }) {
 
   return (
     <Sheet
-      title="Log a print"
+      title={choice ? 'Scanned spool' : 'Log a print'}
+      still={still}
       footer={
         <Btn kind="main" class="grow" type="submit" form="print" busy={busy} disabled={!ready}>
           {total > 0 ? `Take ${+total.toFixed(1)} g` : 'Enter the weight'}
         </Btn>
       }
     >
+      {choice}
       <form id="print" onSubmit={save}>
         {items.map((r, i) => {
           const s = r.spool!

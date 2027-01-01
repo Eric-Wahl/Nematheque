@@ -26,7 +26,7 @@ export function Bar({ colors, smooth: blend, value }: { colors: string[]; smooth
   )
 }
 
-export function Sheet({ title, children, side, footer }: { title: string; children: ComponentChildren; side?: boolean; footer?: ComponentChildren }) {
+export function Sheet({ title, children, side, footer, still }: { title: string; children: ComponentChildren; side?: boolean; footer?: ComponentChildren; still?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const d = ref.current!
@@ -36,7 +36,7 @@ export function Sheet({ title, children, side, footer }: { title: string; childr
   return (
     <dialog
       ref={ref}
-      class={side ? 'sheet side' : 'sheet'}
+      class={`sheet ${side ? 'side' : ''} ${still ? 'still' : ''}`}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()

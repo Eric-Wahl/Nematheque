@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users (lower(username));
 
+-- Added later than the table. What a scanned label opens first.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS scan_opens TEXT NOT NULL DEFAULT 'print';
+
 -- Two-factor sign-in, added later than the table. The secrets are encrypted.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret BYTEA; -- null when it is off
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending BYTEA; -- set up, but not proven yet

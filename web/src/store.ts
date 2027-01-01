@@ -153,6 +153,7 @@ export const path = signal(location.pathname)
 export type Sheet =
   | { kind: 'spool'; id: number }
   | { kind: 'print'; id?: number }
+  | { kind: 'scan'; id: number }
   | { kind: 'add' }
   | { kind: 'filament'; filament: import('./api').Filament; adding?: boolean }
   | { kind: 'edit-filament'; filament?: import('./api').Filament; done?: (f: import('./api').Filament) => void }
@@ -264,7 +265,7 @@ export function againBody(s: Spool) {
   return { filament_id: s.filament.id, label: s.label, color_name: custom ? s.color_name : '', color_hex: custom ? s.colors[0] : '' }
 }
 
-/** Opens the spool whose label was scanned, ready to log a print. */
+/** Opens the spool whose label was scanned, ready to log a print or weigh it. */
 export async function openScanned(code: string) {
   const find = () => spools.value?.find((s) => s.code === code)
   try {
@@ -275,7 +276,7 @@ export async function openScanned(code: string) {
   const s = find()
   if (!s) return toast('This label is not for a spool in your inventory', { bad: true })
   open({ kind: 'spool', id: s.id })
-  if (s.remaining_g > 0) open({ kind: 'print', id: s.id })
+  if (s.remaining_g > 0 || user.value?.scan_opens === 'weigh') open({ kind: 'scan', id: s.id })
 }
 
 export async function removeSpools(ids: number[]) {

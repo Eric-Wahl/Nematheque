@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { ChartPie, ChevronRight, Copy, Download, ExternalLink, RefreshCw, Trash2, Upload } from 'lucide-preact'
 import { api, get, type Export, type ImportResult, type Token, type User } from './api'
 import { attempt, facets, go, instance, isAdmin, loadFacets, open, racks, refresh, signOut, spools, toast, user, wishes } from './store'
+import { ScanSetting } from './scan'
 import { copy, ShareLinks } from './share'
 import { Credit } from './spool'
 import { TwoFactorBlock } from './twofactor'
@@ -25,6 +26,7 @@ export function Settings() {
         <ChartPie /> Stats <ChevronRight />
       </a>
       <Account />
+      <ScanSetting />
       <section class="block">
         <h2>Share links</h2>
         <ShareLinks />
