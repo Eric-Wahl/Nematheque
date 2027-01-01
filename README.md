@@ -7,6 +7,7 @@ A self-hosted filament inventory for 3D printing. Pick a spool, type the weight 
 - Inventory as a list, a grid or your real racks, with drag and drop
 - 17,000 filaments from 187 brands built in, with colors and print settings when the source has them
 - Search and sort by color, and find what goes with a color among the spools you own
+- QR labels and NFC tags for your spools: scan or tap one to log a print
 - Wishlist
 - Stats page
 - Share a selection as a read-only link or as numbered images
@@ -87,6 +88,14 @@ The app itself also reads these. To change them, add them under `environment` in
 | `NEMATHEQUE_SETUP_CODE` | random   | Choose the setup code yourself                                    |
 
 To use a PostgreSQL server you already run, remove the `db` service and set `DATABASE_URL`.
+
+## QR labels and NFC tags
+
+Open a spool and choose QR label or NFC tag, or select several in the inventory. Both hold a link to the public URL set in Settings, so set the final address before printing: labels stop working if it changes. They keep working after an export and import.
+
+NFC tags are written from Chrome on an Android phone, over https. Blank NTAG213 or NTAG215 stickers are enough. From an iPhone, copy the link and write it with an app such as NFC Tools. Any recent phone can then read the tag.
+
+Scanning or tapping opens the spool for its owner only. Anyone else has to sign in, and then sees nothing of it.
 
 ## Two-factor sign-in
 

@@ -32,6 +32,7 @@ func (s *Server) routes() []route {
 		{"POST", "/spools/{id}/weigh", "Inventory", "Set the remaining weight from a scale", "Send the reading with the spool on the scale; the empty spool weight is subtracted.", account, nil, Weighing{}, Spool{}, (*call).weighSpool},
 		{"PUT", "/spools/{id}/slot", "Inventory", "Place a spool in a rack", "If the slot is taken the two spools trade places. Returns every spool that moved.", account, nil, SlotInput{}, []Spool{}, (*call).placeSpool},
 		{"POST", "/spools/bulk", "Inventory", "Change several spools at once", "", account, nil, BulkInput{}, nil, (*call).bulkSpools},
+		{"POST", "/spools/labels", "Inventory", "Get the QR codes for labels", "Each code holds a link that opens the spool, for its owner only. It stays the same for the life of the spool.", account, nil, LabelInput{}, []Label{}, (*call).spoolLabels},
 		{"POST", "/prints", "Inventory", "Log a print", "Deducts the weight from each spool. The print itself is not stored.", account, nil, PrintInput{}, []Spool{}, (*call).logPrint},
 
 		{"GET", "/racks", "Racks", "List racks", "", account, nil, nil, []Rack{}, (*call).listRacks},

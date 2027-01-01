@@ -19,9 +19,9 @@ const LAYOUT: Record<Density, { cols: number; rows: number; dot: number; big: nu
 const W = 1080
 const H = 1350
 const SCALE = 1.5 // sharp when zoomed in after a marketplace has compressed it
-const FONT = '"Hanken Grotesk Variable", system-ui, sans-serif'
+export const FONT = '"Hanken Grotesk Variable", system-ui, sans-serif'
 
-function fit(c: CanvasRenderingContext2D, text: string, width: number) {
+export function fit(c: CanvasRenderingContext2D, text: string, width: number) {
   if (c.measureText(text).width <= width) return text
   let t = text
   while (t && c.measureText(t + '…').width > width) t = t.slice(0, -1)
@@ -159,6 +159,24 @@ async function drawAll(items: SharedItem[], title: string, note: string, density
   return files
 }
 
+export async function saveFiles(files: File[]) {
+  for (const f of files) {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(f)
+    a.download = f.name
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
+    await new Promise((r) => setTimeout(r, 250)) // browsers drop downloads fired all at once
+  }
+}
+
+export const canSend = !!navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] })
+
+export const sendFiles = (files: File[], title: string) =>
+  navigator.share({ files, title }).catch((e) => {
+    if (e.name !== 'AbortError') throw new Error('Sharing was refused. Download the images instead')
+  })
+
 export async function copy(text: string) {
   try {
     await navigator.clipboard.writeText(text)
@@ -216,23 +234,12 @@ export function ShareSheet({ sheet }: { sheet: Extract<SheetT, { kind: 'share' }
     })
   const download = () =>
     run(async () => {
-      for (const f of await drawAll(items, title.trim() || 'Filament', note, density)) {
-        const a = document.createElement('a')
-        a.href = URL.createObjectURL(f)
-        a.download = f.name
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(a.href), 30_000)
-        await new Promise((r) => setTimeout(r, 250)) // browsers drop downloads fired all at once
-      }
+      await saveFiles(await drawAll(items, title.trim() || 'Filament', note, density))
     })
   const send = () =>
     run(async () => {
-      const files = await drawAll(items, title.trim() || 'Filament', note, density)
-      await navigator.share({ files, title }).catch((e) => {
-        if (e.name !== 'AbortError') throw new Error('Sharing was refused. Download the images instead')
-      })
+      await sendFiles(await drawAll(items, title.trim() || 'Filament', note, density), title)
     })
-  const canSend = !!navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] })
 
   if (link)
     return (

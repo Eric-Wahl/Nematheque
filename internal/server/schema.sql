@@ -101,6 +101,10 @@ CREATE TABLE IF NOT EXISTS spools (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_used_at TIMESTAMPTZ
 );
+-- Added later than the table. Printed on labels, and kept by export and import.
+-- 48 random bits in 8 letters and digits: short, so that the QR code stays coarse.
+ALTER TABLE spools ADD COLUMN IF NOT EXISTS code TEXT NOT NULL DEFAULT translate(left(encode(uuid_send(gen_random_uuid()), 'base64'), 8), '+/', 'xy');
+CREATE UNIQUE INDEX IF NOT EXISTS spools_code ON spools(user_id, code);
 CREATE INDEX IF NOT EXISTS spools_user ON spools(user_id);
 CREATE INDEX IF NOT EXISTS spools_filament ON spools(filament_id);
 CREATE UNIQUE INDEX IF NOT EXISTS spools_slot ON spools(rack_id, slot) WHERE rack_id IS NOT NULL;

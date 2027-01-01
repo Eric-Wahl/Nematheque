@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { ExternalLink, Heart, Pencil, Plus, Printer, Scale, Trash2 } from 'lucide-preact'
+import { ExternalLink, Heart, Pencil, Plus, Printer, QrCode, Scale, Trash2 } from 'lucide-preact'
 import { api, get, type Filament, type Spool } from './api'
 import { HARMONIES, hueGap, isNeutral, lchToHex, type Harmony } from './color'
 import { againBody, attempt, close, g, kg, maker, num, open, patchSpool, putSpools, rackPlace, racks, removeSpools, smooth, spools, title, toast, wishFor } from './store'
@@ -274,6 +274,9 @@ export function SpoolSheet({ id }: { id: number }) {
           }
         >
           <Plus /> Add another one, full
+        </button>
+        <button type="button" onClick={() => open({ kind: 'labels', ids: [s.id] })}>
+          <QrCode /> QR label or NFC tag
         </button>
         <button type="button" onClick={() => attempt(() => wishFor(againBody(s)))}>
           <Heart /> Add to the wishlist

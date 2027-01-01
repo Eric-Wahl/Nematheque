@@ -35,6 +35,7 @@ type Tinted = { filament: Filament; label: string; color_name: string; colors: s
 
 export type Spool = Tinted & {
   id: number
+  code: string
   initial_g: number
   remaining_g: number
   spool_g: number | null
@@ -49,6 +50,7 @@ export type Spool = Tinted & {
 }
 
 export type Wish = Tinted & { id: number; quantity: number; priority: number; url: string; notes: string; price: number | null; created_at: string }
+export type Label = { spool_id: number; url: string; qr_size: number; qr_path: string }
 export type Rack = { id: number; name: string; rows: number; cols: number; position: number }
 export type User = { id: number; username: string; role: 'admin' | 'user'; disabled: boolean; created_at: string; two_factor: boolean }
 export type TwoFactor = { available: boolean; enabled: boolean; recovery_codes: number }

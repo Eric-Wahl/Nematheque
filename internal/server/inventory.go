@@ -18,6 +18,7 @@ const maxGrams = 20000
 
 type Spool struct {
 	ID         int64       `json:"id"`
+	Code       string      `json:"code"` // in the link of its label
 	Filament   *Filament   `json:"filament"`
 	Label      string      `json:"label"`      // replaces the type, for brands outside the catalog
 	ColorName  string      `json:"color_name"` // effective name
@@ -38,7 +39,7 @@ type Spool struct {
 }
 
 const spoolSelect = `SELECT ` + filamentCols + `, s.id, s.label, s.color_name, s.color_hex, s.initial_g, s.remaining_g, s.spool_g,
-	s.rack_id, s.slot, s.loaded, s.notes, s.created_at, s.updated_at, s.last_used_at, f.edited
+	s.rack_id, s.slot, s.loaded, s.notes, s.created_at, s.updated_at, s.last_used_at, s.code, f.edited
 	FROM spools s JOIN filaments f ON f.id=s.filament_id `
 
 // applyColor resolves the colour chosen on a spool or wish over the catalog one.
@@ -58,7 +59,7 @@ func scanSpool(r pgx.Row) (*Spool, error) {
 	var hex string
 	var edited bool
 	f, err := scanFilament(r, &sp.ID, &sp.Label, &sp.ColorName, &hex, &sp.InitialG, &sp.RemainingG, &sp.SpoolG,
-		&sp.RackID, &sp.Slot, &sp.Loaded, &sp.Notes, &sp.CreatedAt, &sp.UpdatedAt, &sp.LastUsedAt, &edited)
+		&sp.RackID, &sp.Slot, &sp.Loaded, &sp.Notes, &sp.CreatedAt, &sp.UpdatedAt, &sp.LastUsedAt, &sp.Code, &edited)
 	if err != nil {
 		return nil, err
 	}

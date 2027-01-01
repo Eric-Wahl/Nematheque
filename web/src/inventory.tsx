@@ -1,5 +1,5 @@
 import { computed, signal } from '@preact/signals'
-import { Check, LayoutGrid, List, Printer, Rows3, SlidersHorizontal, Trash2, X } from 'lucide-preact'
+import { Check, LayoutGrid, List, Printer, QrCode, Rows3, SlidersHorizontal, Trash2, X } from 'lucide-preact'
 import { api, type Spool } from './api'
 import { colorKey, distance, FAMILY_SWATCH, hexToLch, isNeutral, lchToHex } from './color'
 import { RackView } from './racks'
@@ -301,11 +301,16 @@ function SelectionBar({ sel, list }: { sel: Set<number>; list: Spool[] }) {
       <button type="button" class="icon" aria-label="Cancel selection" onClick={done}>
         <X />
       </button>
-      <span>{ids.length} selected</span>
+      <span>
+        {ids.length} <span class="word">selected</span>
+      </span>
       <Btn kind="ghost" onClick={() => (picked.value = new Set(all ? [] : list.map((s) => s.id)))}>
         {all ? 'None' : 'All'}
       </Btn>
       <i />
+      <button type="button" class="icon" aria-label="QR labels and NFC tags" title="QR labels and NFC tags" disabled={!ids.length} onClick={() => open({ kind: 'labels', ids })}>
+        <QrCode />
+      </button>
       <button type="button" class="icon" aria-label="Move to a rack" title="Move to a rack" disabled={!ids.length} onClick={() => open({ kind: 'move', ids, done })}>
         <Rows3 />
       </button>

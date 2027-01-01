@@ -20,7 +20,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"rsc.io/qr"
 )
 
 // Two-factor sign-in with any authenticator app: TOTP, RFC 6238, with the
@@ -251,19 +250,11 @@ func (c *call) setupTwoFactor() (any, error) {
 	}
 	key := base32Plain.EncodeToString(secret)
 	uri := "otpauth://totp/Nematheque:" + url.PathEscape(c.user.Username) + "?secret=" + key + "&issuer=Nematheque"
-	code, err := qr.Encode(uri, qr.M)
+	size, path, err := qrPath(uri)
 	if err != nil {
 		return nil, err
 	}
-	var path strings.Builder
-	for y := range code.Size {
-		for x := range code.Size {
-			if code.Black(x, y) {
-				fmt.Fprintf(&path, "M%d %dh1v1h-1z", x, y)
-			}
-		}
-	}
-	return TwoFactorSetup{key, uri, code.Size, path.String()}, nil
+	return TwoFactorSetup{key, uri, size, path}, nil
 }
 
 // enableTwoFactor only turns it on once a code proves that the app works.

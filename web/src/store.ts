@@ -161,6 +161,7 @@ export type Sheet =
   | { kind: 'rack'; rack?: Rack }
   | { kind: 'slot'; rack: Rack; slot: number }
   | { kind: 'move'; ids: number[]; done: () => void }
+  | { kind: 'labels'; ids: number[] }
   | { kind: 'share'; ids: number[]; title: string; done: () => void }
   | { kind: 'confirm'; title: string; text: string; action: string; run: () => Promise<unknown> }
 
@@ -261,6 +262,20 @@ export async function wishFor(body: Record<string, unknown>) {
 export function againBody(s: Spool) {
   const custom = s.colors[0] !== s.filament.colors[0] || s.filament.brand === 'Generic'
   return { filament_id: s.filament.id, label: s.label, color_name: custom ? s.color_name : '', color_hex: custom ? s.colors[0] : '' }
+}
+
+/** Opens the spool whose label was scanned, ready to log a print. */
+export async function openScanned(code: string) {
+  const find = () => spools.value?.find((s) => s.code === code)
+  try {
+    if (!find()) await refresh() // added from another device, or nothing in memory yet
+  } catch (e) {
+    return toast((e as Error).message, { bad: true })
+  }
+  const s = find()
+  if (!s) return toast('This label is not for a spool in your inventory', { bad: true })
+  open({ kind: 'spool', id: s.id })
+  if (s.remaining_g > 0) open({ kind: 'print', id: s.id })
 }
 
 export async function removeSpools(ids: number[]) {

@@ -6,13 +6,14 @@ import { ChartPie, Heart, Library, Package, Plus, Printer, Settings as Cog } fro
 import { BootError, Mark, Setup, SignIn } from './auth'
 import { AddSheet, Catalog, EditFilamentSheet, FilamentSheet } from './catalog'
 import { FilterSheet, Inventory, MoveSheet, resetInventory } from './inventory'
+import { LabelSheet } from './labels'
 import { PrintSheet } from './print'
 import { RackSheet, SlotSheet } from './racks'
 import { Settings } from './settings'
 import { PublicShare, ShareSheet } from './share'
 import { SpoolSheet } from './spool'
 import { Stats } from './stats'
-import { boot, booted, bootError, close, closeTop, go, instance, open, path, sheets, user, type Sheet as SheetT } from './store'
+import { boot, booted, bootError, close, closeTop, go, instance, open, openScanned, path, sheets, user, type Sheet as SheetT } from './store'
 import { Btn, Sheet, Skeletons, Toasts, useBusy } from './ui'
 import { Wishlist, WishSheet } from './wishlist'
 
@@ -67,6 +68,7 @@ function renderSheet(s: SheetT) {
     case 'rack': return <RackSheet rack={s.rack} />
     case 'slot': return <SlotSheet sheet={s} />
     case 'move': return <MoveSheet sheet={s} />
+    case 'labels': return <LabelSheet ids={s.ids} />
     case 'share': return <ShareSheet sheet={s} />
     case 'confirm': return <Confirm sheet={s} />
   }
@@ -83,6 +85,12 @@ function Shell() {
     const todo = new URLSearchParams(location.search).get('do')
     if (todo) history.replaceState({ depth: 0 }, '', location.pathname)
     if (todo === 'print' || todo === 'add') open({ kind: todo })
+    const scanned = location.pathname.match(/^\/q\/(\w+)$/)
+    if (scanned) {
+      history.replaceState({ depth: 0 }, '', '/')
+      path.value = '/'
+      openScanned(scanned[1])
+    }
     const keys = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || sheets.value.length || (e.target as HTMLElement).closest('input, textarea, select')) return
       if (e.key === 'p') open({ kind: 'print' })

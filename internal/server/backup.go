@@ -38,7 +38,8 @@ type ExportedEntry struct {
 }
 
 type ExportedSpool struct {
-	Filament   string     `json:"filament"` // uid in catalog
+	Code       string     `json:"code,omitempty"` // in the link of its label
+	Filament   string     `json:"filament"`       // uid in catalog
 	Label      string     `json:"label,omitempty"`
 	ColorName  string     `json:"color_name,omitempty"`
 	ColorHex   string     `json:"color_hex,omitempty"`
@@ -81,11 +82,11 @@ func (c *call) exportData() (any, error) {
 		}); err != nil {
 			return err
 		}
-		rows, err = tx.Query(c.ctx(), `SELECT f.uid,s.label,s.color_name,s.color_hex,s.initial_g,s.remaining_g,s.spool_g,s.rack_id,s.slot,s.loaded,s.notes,s.created_at,s.updated_at,s.last_used_at
+		rows, err = tx.Query(c.ctx(), `SELECT s.code,f.uid,s.label,s.color_name,s.color_hex,s.initial_g,s.remaining_g,s.spool_g,s.rack_id,s.slot,s.loaded,s.notes,s.created_at,s.updated_at,s.last_used_at
 			FROM spools s JOIN filaments f ON f.id=s.filament_id WHERE s.user_id=$1 ORDER BY s.id`, c.user.ID)
 		if out.Spools, err = collect(rows, err, func(r pgx.Rows) (s ExportedSpool, err error) {
 			var rack *int64
-			err = r.Scan(&s.Filament, &s.Label, &s.ColorName, &s.ColorHex, &s.InitialG, &s.RemainingG, &s.SpoolG, &rack, &s.Slot, &s.Loaded, &s.Notes, &s.CreatedAt, &s.UpdatedAt, &s.LastUsedAt)
+			err = r.Scan(&s.Code, &s.Filament, &s.Label, &s.ColorName, &s.ColorHex, &s.InitialG, &s.RemainingG, &s.SpoolG, &rack, &s.Slot, &s.Loaded, &s.Notes, &s.CreatedAt, &s.UpdatedAt, &s.LastUsedAt)
 			if rack != nil {
 				i := at[*rack]
 				s.Rack = &i
@@ -354,6 +355,19 @@ func orNow(t time.Time) time.Time {
 
 func (c *call) importSpools(tx pgx.Tx, in Export, filaments map[string]target, racks []int64, out *ImportResult) error {
 	taken := map[string]bool{}
+	// A label leads to one spool: one that is already here keeps its code.
+	have, err := tx.Query(c.ctx(), `SELECT code FROM spools WHERE user_id=$1`, c.user.ID)
+	list, err := collect(have, err, func(r pgx.Rows) (code string, err error) {
+		err = r.Scan(&code)
+		return
+	})
+	if err != nil {
+		return err
+	}
+	codes := map[string]bool{}
+	for _, code := range list {
+		codes[code] = true
+	}
 	rows := [][]any{}
 	for i, s := range in.Spools {
 		refuse := func(why string) error { return invalid(fmt.Sprintf("Spool %d: %s", i+1, why)) }
@@ -384,9 +398,13 @@ func (c *call) importSpools(tx pgx.Tx, in Export, filaments map[string]target, r
 			taken[place] = true
 			rack, slot = &racks[*s.Rack], s.Slot
 		}
-		rows = append(rows, []any{c.user.ID, t.id, v.Label, v.ColorName, v.ColorHex, initial, remaining, v.SpoolG, rack, slot, s.Loaded, v.Notes, orNow(s.CreatedAt), orNow(s.UpdatedAt), s.LastUsedAt})
+		if codes[s.Code] || !spoolCodeRe.MatchString(s.Code) {
+			s.Code = newSpoolCode()
+		}
+		codes[s.Code] = true
+		rows = append(rows, []any{c.user.ID, s.Code, t.id, v.Label, v.ColorName, v.ColorHex, initial, remaining, v.SpoolG, rack, slot, s.Loaded, v.Notes, orNow(s.CreatedAt), orNow(s.UpdatedAt), s.LastUsedAt})
 	}
-	_, err := tx.CopyFrom(c.ctx(), pgx.Identifier{"spools"}, []string{"user_id", "filament_id", "label", "color_name", "color_hex", "initial_g", "remaining_g", "spool_g", "rack_id", "slot", "loaded", "notes", "created_at", "updated_at", "last_used_at"}, pgx.CopyFromRows(rows))
+	_, err = tx.CopyFrom(c.ctx(), pgx.Identifier{"spools"}, []string{"user_id", "code", "filament_id", "label", "color_name", "color_hex", "initial_g", "remaining_g", "spool_g", "rack_id", "slot", "loaded", "notes", "created_at", "updated_at", "last_used_at"}, pgx.CopyFromRows(rows))
 	return err
 }
 

@@ -330,6 +330,30 @@ dialog::backdrop { background: rgb(0 0 0 / .62); }
 .after { grid-column: 1 / -1; display: grid; gap: 6px; }
 .preview { display: block; width: 100%; height: auto; aspect-ratio: auto; border-radius: 12px; border: 1px solid var(--line); }
 
+/* ---- labels ---- */
+.label-preview { display: block; width: 100%; max-width: 360px; margin: 0 auto; border-radius: 8px; background: #fff; }
+.label-preview.skeleton { background: var(--raised); }
+.sheet-preview { position: relative; width: 100%; max-width: 300px; margin: 0 auto; border-radius: 4px; background: #fff; }
+.sheet-preview img { position: absolute; }
+.tag-spool { display: grid; justify-items: center; gap: 14px; padding: 10px 0; text-align: center; }
+.tag-spool strong, .tag-spool small { display: block; }
+.tag-spool strong { font-size: 20px; }
+.tag-spool p { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: 12px; color: var(--soft); }
+.tag-spool .waiting, .tag-spool .done { background: var(--raised); color: var(--text); font-weight: 600; }
+.tag-spool .problem { color: var(--bad); }
+.tag-spool .waiting svg { animation: pulse .8s ease-in-out infinite alternate; }
+.cut { outline: .5px dashed #999; }
+.paper { display: none; }
+@media print {
+  html, body { background: #fff; overflow: visible; }
+  body:has(.paper) > :not(.paper) { display: none; }
+  .paper { display: block; }
+  .paper section { position: relative; overflow: hidden; break-after: page; break-inside: avoid; }
+  .paper section:last-child { break-after: auto; }
+  .paper img { position: absolute; }
+  .cut { outline: .2mm dashed #999; }
+}
+
 /* ---- messages, sign in, loading ---- */
 .toasts { position: fixed; inset: auto 0 calc(var(--nav) + 84px); width: fit-content; max-width: calc(100% - 24px); margin: 0 auto; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
 .toast { display: flex; align-items: center; gap: 16px; margin-top: 8px; padding: 12px 16px; border-radius: 12px; background: #333; box-shadow: 0 6px 24px rgb(0 0 0 / .5); font-weight: 500; animation: up .18s; }
@@ -364,6 +388,9 @@ h1.skeleton span { color: transparent; background: var(--card); border-radius: 8
   .peg:hover { background: var(--raised); }
 }
 
+@media (max-width: 480px) {
+  .selbar .word { display: none; }
+}
 @media (max-width: 379px) {
   .filter span { display: none; }
 }
