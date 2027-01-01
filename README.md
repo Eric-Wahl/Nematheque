@@ -6,6 +6,7 @@ A self-hosted filament inventory for 3D printing. Pick a spool, type the weight 
 - 17,000 filaments from 187 brands built in, with colors and print settings when the source has them
 - Search and sort by color, and find what goes with a color among the spools you own
 - Wishlist
+- Stats page
 - Share a selection as a read-only link or as numbered images
 - Several users, each with a private inventory
 - Optional two-factor sign-in with any authenticator app

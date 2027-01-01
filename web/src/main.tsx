@@ -2,7 +2,7 @@ import '@fontsource-variable/hanken-grotesk/wght.css'
 import './style.css'
 import { render } from 'preact'
 import { useEffect } from 'preact/hooks'
-import { Heart, Library, Package, Plus, Printer, Settings as Cog } from 'lucide-preact'
+import { ChartPie, Heart, Library, Package, Plus, Printer, Settings as Cog } from 'lucide-preact'
 import { BootError, Mark, Setup, SignIn } from './auth'
 import { AddSheet, Catalog, EditFilamentSheet, FilamentSheet } from './catalog'
 import { FilterSheet, Inventory, MoveSheet, resetInventory } from './inventory'
@@ -11,6 +11,7 @@ import { RackSheet, SlotSheet } from './racks'
 import { Settings } from './settings'
 import { PublicShare, ShareSheet } from './share'
 import { SpoolSheet } from './spool'
+import { Stats } from './stats'
 import { boot, booted, bootError, close, closeTop, go, instance, open, path, sheets, user, type Sheet as SheetT } from './store'
 import { Btn, Sheet, Skeletons, Toasts, useBusy } from './ui'
 import { Wishlist, WishSheet } from './wishlist'
@@ -19,6 +20,7 @@ const PAGES = [
   { to: '/', label: 'Inventory', icon: Package, page: Inventory },
   { to: '/catalog', label: 'Catalog', icon: Library, page: Catalog },
   { to: '/wishlist', label: 'Wishlist', icon: Heart, page: Wishlist },
+  { to: '/stats', label: 'Stats', icon: ChartPie, page: Stats }, // small screens reach it from Settings
   { to: '/settings', label: 'Settings', icon: Cog, page: Settings },
 ]
 
@@ -100,6 +102,7 @@ function Shell() {
     <a
       key={p.to}
       href={p.to}
+      class={p.to === '/stats' ? 'wide' : p.to === '/settings' && here.to === '/stats' ? 'inside' : undefined}
       aria-current={p === here ? 'page' : undefined}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey) return

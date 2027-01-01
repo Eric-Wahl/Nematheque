@@ -5,6 +5,7 @@
 ### Added
 
 - Spools show their finish: translucent, silk, metal, marble, sparkle, wood, carbon fiber and glass fiber. Two black spools no longer look the same. Shared images show it too.
+- Stats page: weight, length, materials, brands and colors, what is running out or forgotten, and a wheel of the whole collection. In the sidebar on a computer, at the top of Settings on a phone.
 - Two-factor sign-in with any authenticator app, such as Authy. Each user chooses to turn it on, and gets recovery codes in case they lose their phone.
 - Export and import in Settings: one file with your spools, racks and wishlist, plus the filaments an admin added or edited in the catalog. Importing can add to what you have or replace it.
 - `GET /api/v1/export`, which also works with a read-only token, for automatic backups.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Copy, Download, ExternalLink, RefreshCw, Trash2, Upload } from 'lucide-preact'
+import { ChartPie, ChevronRight, Copy, Download, ExternalLink, RefreshCw, Trash2, Upload } from 'lucide-preact'
 import { api, get, type Export, type ImportResult, type Token, type User } from './api'
-import { attempt, facets, instance, isAdmin, loadFacets, open, racks, refresh, signOut, spools, toast, user, wishes } from './store'
+import { attempt, facets, go, instance, isAdmin, loadFacets, open, racks, refresh, signOut, spools, toast, user, wishes } from './store'
 import { copy, ShareLinks } from './share'
 import { Credit } from './spool'
 import { TwoFactorBlock } from './twofactor'
@@ -13,6 +13,17 @@ export function Settings() {
       <div class="top">
         <h1>Settings</h1>
       </div>
+      <a
+        class="jump"
+        href="/stats"
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey) return
+          e.preventDefault()
+          go('/stats')
+        }}
+      >
+        <ChartPie /> Stats <ChevronRight />
+      </a>
       <Account />
       <section class="block">
         <h2>Share links</h2>

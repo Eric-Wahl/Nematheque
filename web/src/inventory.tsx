@@ -3,12 +3,12 @@ import { Check, LayoutGrid, List, Printer, Rows3, SlidersHorizontal, Trash2, X }
 import { api, type Spool } from './api'
 import { colorKey, distance, FAMILY_SWATCH, hexToLch, isNeutral, lchToHex } from './color'
 import { RackView } from './racks'
-import { close, g, kg, LOW, maker, open, pref, racks, refresh, removeSpools, smooth, spools, title, toast, type Sheet as SheetT } from './store'
+import { close, g, go, kg, LOW, maker, open, pref, racks, refresh, removeSpools, smooth, spools, title, toast, type Sheet as SheetT } from './store'
 import { Bar, Btn, Chip, Empty, FamilyPicker, Field, SearchBox, Segmented, Select, Sheet, Skeletons, Spin, useBusy } from './ui'
 
 // ---- filters ----
 
-type Filters = {
+export type Filters = {
   q: string
   material: string[]
   brand: string[]
@@ -36,13 +36,20 @@ export function resetInventory() {
   picked.value = null
 }
 
+/** Opens the inventory on a slice of it. */
+export function showOnly(f: Partial<Filters>) {
+  resetInventory()
+  set(f)
+  go('/')
+}
+
 const activeCount = computed(() => {
   const f = filters.value
   return [f.material, f.brand, f.finish, f.family, f.status, f.rack].filter((l) => l.length).length + (f.loaded ? 1 : 0) + (f.hue ? 1 : 0) + (f.near ? 1 : 0)
 })
 
-const status = (s: Spool) => (s.remaining_g === 0 ? 'Empty' : s.remaining_g >= s.initial_g ? 'Full' : s.remaining_g <= s.initial_g * LOW ? 'Low' : 'Started')
-const STATUSES = ['Full', 'Started', 'Low', 'Empty']
+export const status = (s: Spool) => (s.remaining_g === 0 ? 'Empty' : s.remaining_g >= s.initial_g ? 'Full' : s.remaining_g <= s.initial_g * LOW ? 'Low' : 'Started')
+export const STATUSES = ['Full', 'Started', 'Low', 'Empty']
 
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/gray/g, 'grey')
 const haystacks = new WeakMap<Spool, string>()
