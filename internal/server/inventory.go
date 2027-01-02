@@ -458,13 +458,15 @@ type Rack struct {
 	Name     string `json:"name"`
 	Rows     int    `json:"rows"`
 	Cols     int    `json:"cols"`
+	Hidden   []int  `json:"hidden"` // slots the real rack does not have
 	Position int    `json:"position"`
 }
 
 type RackInput struct {
-	Name string `json:"name"`
-	Rows int    `json:"rows"`
-	Cols int    `json:"cols"`
+	Name   string `json:"name"`
+	Rows   int    `json:"rows"`
+	Cols   int    `json:"cols"`
+	Hidden []int  `json:"hidden,omitempty"` // slots the real rack does not have, zero based, row by row from the top left
 }
 
 func (in *RackInput) validate() (err error) {
@@ -474,13 +476,23 @@ func (in *RackInput) validate() (err error) {
 	if in.Rows < 1 || in.Rows > 20 || in.Cols < 1 || in.Cols > 20 {
 		return invalid("A rack has 1 to 20 rows and 1 to 20 columns")
 	}
+	hidden := append([]int{}, in.Hidden...)
+	slices.Sort(hidden)
+	in.Hidden = slices.Compact(hidden)
+	n := len(in.Hidden)
+	if n > 0 && (in.Hidden[0] < 0 || in.Hidden[n-1] >= in.Rows*in.Cols) {
+		return invalid("A hidden slot is outside the rack")
+	}
+	if n == in.Rows*in.Cols {
+		return invalid("A rack needs at least one slot")
+	}
 	return nil
 }
 
 func (c *call) listRacks() (any, error) {
-	rows, err := c.s.db.Query(c.ctx(), `SELECT id,name,rows,cols,position FROM racks WHERE user_id=$1 ORDER BY position,id`, c.user.ID)
+	rows, err := c.s.db.Query(c.ctx(), `SELECT id,name,rows,cols,hidden,position FROM racks WHERE user_id=$1 ORDER BY position,id`, c.user.ID)
 	return collect(rows, err, func(r pgx.Rows) (k Rack, err error) {
-		err = r.Scan(&k.ID, &k.Name, &k.Rows, &k.Cols, &k.Position)
+		err = r.Scan(&k.ID, &k.Name, &k.Rows, &k.Cols, &k.Hidden, &k.Position)
 		return
 	})
 }
@@ -493,15 +505,15 @@ func (c *call) createRack() (any, error) {
 	if err := in.validate(); err != nil {
 		return nil, err
 	}
-	k := Rack{Name: in.Name, Rows: in.Rows, Cols: in.Cols}
-	err := c.s.db.QueryRow(c.ctx(), `INSERT INTO racks(user_id,name,rows,cols,position) SELECT $1,$2,$3,$4,coalesce(max(position)+1,0) FROM racks WHERE user_id=$1 HAVING count(*)<200 RETURNING id,position`,
-		c.user.ID, in.Name, in.Rows, in.Cols).Scan(&k.ID, &k.Position)
+	k := Rack{Name: in.Name, Rows: in.Rows, Cols: in.Cols, Hidden: in.Hidden}
+	err := c.s.db.QueryRow(c.ctx(), `INSERT INTO racks(user_id,name,rows,cols,hidden,position) SELECT $1,$2,$3,$4,$5,coalesce(max(position)+1,0) FROM racks WHERE user_id=$1 HAVING count(*)<200 RETURNING id,position`,
+		c.user.ID, in.Name, in.Rows, in.Cols, in.Hidden).Scan(&k.ID, &k.Position)
 	return k, err
 }
 
 // lockRack also proves the rack belongs to the caller.
 func (c *call) lockRack(tx pgx.Tx, id int64) (k Rack, err error) {
-	err = tx.QueryRow(c.ctx(), `SELECT id,name,rows,cols,position FROM racks WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, c.user.ID).Scan(&k.ID, &k.Name, &k.Rows, &k.Cols, &k.Position)
+	err = tx.QueryRow(c.ctx(), `SELECT id,name,rows,cols,hidden,position FROM racks WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, c.user.ID).Scan(&k.ID, &k.Name, &k.Rows, &k.Cols, &k.Hidden, &k.Position)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = notFound("This rack does not exist")
 	}
@@ -537,7 +549,7 @@ func (c *call) freeSlots(tx pgx.Tx, rack int64) ([]int, error) {
 	}
 	free := []int{}
 	for i := range k.Rows * k.Cols {
-		if _, ok := taken[i]; !ok {
+		if _, ok := taken[i]; !ok && !slices.Contains(k.Hidden, i) {
 			free = append(free, i)
 		}
 	}
@@ -563,12 +575,12 @@ func (c *call) updateRack() (any, error) {
 		if k, err = c.lockRack(tx, id); err != nil {
 			return err
 		}
-		if k.Rows != in.Rows || k.Cols != in.Cols {
+		if k.Rows != in.Rows || k.Cols != in.Cols || !slices.Equal(k.Hidden, in.Hidden) {
 			taken, err := takenSlots(c.ctx(), tx, id)
 			if err != nil {
 				return err
 			}
-			if len(taken) > in.Rows*in.Cols {
+			if len(taken) > in.Rows*in.Cols-len(in.Hidden) {
 				return conflict(fmt.Sprintf("This rack holds %d spools. Take some out before making it smaller", len(taken)))
 			}
 			placed, homeless := map[int]int64{}, []int64{}
@@ -577,14 +589,14 @@ func (c *call) updateRack() (any, error) {
 				if !ok {
 					continue
 				}
-				if r, col := old/k.Cols, old%k.Cols; r < in.Rows && col < in.Cols {
+				if r, col := old/k.Cols, old%k.Cols; r < in.Rows && col < in.Cols && !slices.Contains(in.Hidden, r*in.Cols+col) {
 					placed[r*in.Cols+col] = spool
 				} else {
 					homeless = append(homeless, spool)
 				}
 			}
 			for i := 0; len(homeless) > 0; i++ {
-				if _, ok := placed[i]; !ok {
+				if _, ok := placed[i]; !ok && !slices.Contains(in.Hidden, i) {
 					placed[i], homeless = homeless[0], homeless[1:]
 				}
 			}
@@ -597,8 +609,8 @@ func (c *call) updateRack() (any, error) {
 				}
 			}
 		}
-		k.Name, k.Rows, k.Cols = in.Name, in.Rows, in.Cols
-		_, err = tx.Exec(c.ctx(), `UPDATE racks SET name=$1, rows=$2, cols=$3 WHERE id=$4`, k.Name, k.Rows, k.Cols, id)
+		k.Name, k.Rows, k.Cols, k.Hidden = in.Name, in.Rows, in.Cols, in.Hidden
+		_, err = tx.Exec(c.ctx(), `UPDATE racks SET name=$1, rows=$2, cols=$3, hidden=$4 WHERE id=$5`, k.Name, k.Rows, k.Cols, k.Hidden, id)
 		return err
 	})
 	return k, err
@@ -664,7 +676,7 @@ func (c *call) placeSpool() (any, error) {
 					return conflict("This rack is full")
 				}
 				slot = free[0]
-			} else if slot = *in.Slot; slot < 0 || slot >= k.Rows*k.Cols {
+			} else if slot = *in.Slot; slot < 0 || slot >= k.Rows*k.Cols || slices.Contains(k.Hidden, slot) {
 				return invalid("This slot does not exist")
 			}
 			taken, err := takenSlots(c.ctx(), tx, k.ID)

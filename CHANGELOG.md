@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.1 (2027-01-02)
+
+### Added
+
+- Racks can have rows of different lengths: edit a rack and turn off the squares it does not have. They disappear from the rack and nothing can be placed there.
+
+### Updating
+
+Pull the new image and restart. Your racks stay as they are. With the API, send the new `hidden` list each time you edit a rack: without it, every slot is shown again.
+
+A file exported from 1.2.1 with hidden slots does not import on an older version.
+
 ## 1.2.0 (2027-01-01)
 
 ### Added

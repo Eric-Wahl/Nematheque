@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks'
 import type { Filament, Spool } from './api'
 import { FAMILY_SWATCH } from './color'
 import { showOnly, status, STATUSES, type Filters } from './inventory'
-import { g, kg, maker, open, racks, spools, title } from './store'
+import { g, kg, maker, open, racks, slotCount, spools, title } from './store'
 import { Bar, Btn, date, Empty, Skeletons, Spin } from './ui'
 import { Wheel } from './wheel'
 
@@ -273,7 +273,7 @@ export function Stats() {
           title="Racks"
           rows={(racks.value ?? []).map((r) => {
             const n = list.filter((s) => s.rack_id === r.id).length
-            return { name: r.name, size: n, of: r.rows * r.cols, value: `${n} of ${r.rows * r.cols}`, filter: { rack: [String(r.id)] } }
+            return { name: r.name, size: n, of: slotCount(r), value: `${n} of ${slotCount(r)}`, filter: { rack: [String(r.id)] } }
           })}
         />
       </div>

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { Pencil, Plus } from 'lucide-preact'
 import { api, type Rack, type Spool } from './api'
 import { matchText } from './inventory'
-import { attempt, close, g, maker, open, putSpools, racks, refresh, setRacks, smooth, spools, title, toast, type Sheet as SheetT } from './store'
+import { attempt, close, g, maker, open, putSpools, racks, refresh, setRacks, slotCount, slotName, smooth, spools, title, toast, type Sheet as SheetT } from './store'
 import { Bar, Btn, Empty, SearchBox, Sheet, Skeletons, Spin, Stepper, Text, useBusy } from './ui'
 
 // ---- drag and drop: mouse drags at once, touch after a short press ----
@@ -142,7 +142,7 @@ function RackCard({ rack, inside, shown }: { rack: Rack; inside: Spool[]; shown:
       <header>
         <h2>{rack.name}</h2>
         <small>
-          {inside.length} of {rack.rows * rack.cols}
+          {inside.length} of {slotCount(rack)}
         </small>
         <i />
         <button type="button" class="icon" aria-label={`Edit ${rack.name}`} onClick={() => open({ kind: 'rack', rack })}>
@@ -154,10 +154,11 @@ function RackCard({ rack, inside, shown }: { rack: Rack; inside: Spool[]; shown:
           <div key={r} class="shelf" style={{ gridTemplateColumns: `repeat(${rack.cols}, minmax(var(--slot), 76px))` }}>
             {Array.from({ length: rack.cols }, (_, c) => {
               const slot = r * rack.cols + c
+              if (rack.hidden?.includes(slot)) return <div key={slot} class="slot" />
               const s = at.get(slot)
               return (
                 <div key={slot} class={over.value === `${rack.id}:${slot}` ? 'slot over' : 'slot'} data-rack={rack.id} data-slot={slot}>
-                  {s ? <Peg key={s.id} s={s} dim={!!shown && !shown.has(s.id)} /> : <button type="button" class="hole" aria-label={`Fill row ${r + 1}, slot ${c + 1}`} onClick={() => open({ kind: 'slot', rack, slot })} />}
+                  {s ? <Peg key={s.id} s={s} dim={!!shown && !shown.has(s.id)} /> : <button type="button" class="hole" aria-label={`Fill ${slotName(rack, slot)}`} onClick={() => open({ kind: 'slot', rack, slot })} />}
                 </div>
               )
             })}
@@ -221,11 +222,23 @@ export function RackSheet({ rack }: { rack?: Rack }) {
   const [name, setName] = useState(rack?.name ?? '')
   const [rows, setRows] = useState(rack?.rows ?? 3)
   const [cols, setCols] = useState(rack?.cols ?? 6)
+  // By row and column, so that they stay in place while the size changes.
+  const [hidden, setHidden] = useState(() => new Set(rack?.hidden?.map((i) => `${Math.floor(i / rack.cols)}:${i % rack.cols}`)))
   const [busy, run] = useBusy()
+  const cells = Array.from({ length: rows * cols }, (_, i) => `${Math.floor(i / cols)}:${i % cols}`)
+  const shown = cells.filter((c) => !hidden.has(c))
+  const inside = rack ? (spools.value ?? []).filter((s) => s.rack_id === rack.id && s.slot !== null).map((s) => `${Math.floor(s.slot! / rack.cols)}:${s.slot! % rack.cols}`) : []
+  const moving = inside.filter((c) => !shown.includes(c)).length
+  const toggle = (c: string) =>
+    setHidden((old) => {
+      const next = new Set(old)
+      if (!next.delete(c)) next.add(c)
+      return next
+    })
   const save = (e: Event) => {
     e.preventDefault()
     run(async () => {
-      const body = { name, rows, cols }
+      const body = { name, rows, cols, hidden: cells.flatMap((c, i) => (hidden.has(c) ? [i] : [])) }
       const r = await api<Rack>(rack ? 'PUT' : 'POST', rack ? `/racks/${rack.id}` : '/racks', body)
       setRacks((l) => (rack ? l.map((x) => (x.id === r.id ? r : x)) : [...l, r]))
       if (rack) await refresh()
@@ -269,11 +282,26 @@ export function RackSheet({ rack }: { rack?: Rack }) {
           <Stepper label="Rows" value={rows} onValue={setRows} max={20} />
           <Stepper label="Slots per row" value={cols} onValue={setCols} max={20} />
         </div>
-        <div class="mini" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, maxWidth: `${cols * 28}px` }}>
-          {Array.from({ length: rows * cols }, (_, i) => (
-            <i key={i} />
+        <div class="mini" role="group" aria-label="Slots" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, maxWidth: `${cols * 36}px` }}>
+          {cells.map((c, i) => (
+            <button
+              key={c}
+              type="button"
+              class={inside.includes(c) ? 'full' : ''}
+              aria-pressed={!hidden.has(c)}
+              aria-label={`Row ${Math.floor(i / cols) + 1}, column ${(i % cols) + 1}${inside.includes(c) ? ', holds a spool' : ''}`}
+              disabled={shown.length === 1 && shown[0] === c}
+              onClick={() => toggle(c)}
+            />
           ))}
         </div>
+        <p class="hint">
+          {moving
+            ? inside.length > shown.length
+              ? `Not enough slots for the ${inside.length} spools in this rack.`
+              : `${moving} ${moving === 1 ? 'spool' : 'spools'} will move to the first free ${moving === 1 ? 'slot' : 'slots'}.`
+            : 'Turn off the squares your rack does not have.'}
+        </p>
       </form>
     </Sheet>
   )
@@ -286,7 +314,7 @@ export function SlotSheet({ sheet }: { sheet: Extract<SheetT, { kind: 'slot' }> 
   const list = matchText(spools.value ?? [], q).slice().sort((a, b) => +(a.rack_id !== null) - +(b.rack_id !== null))
   const names = new Map(racks.value?.map((r) => [r.id, r.name]))
   return (
-    <Sheet title={`${rack.name}, row ${Math.floor(slot / rack.cols) + 1}, slot ${(slot % rack.cols) + 1}`}>
+    <Sheet title={`${rack.name}, ${slotName(rack, slot)}`}>
       <SearchBox value={q} onValue={setQ} placeholder="Search your spools" />
       <div class="picks">
         {list.map((s) => (

@@ -304,5 +304,13 @@ export async function removeSpools(ids: number[]) {
 export function rackPlace(s: { rack_id: number | null; slot: number | null }): string {
   const r = racks.value?.find((r) => r.id === s.rack_id)
   if (!r || s.slot === null) return ''
-  return `${r.name}, row ${Math.floor(s.slot / r.cols) + 1}, slot ${(s.slot % r.cols) + 1}`
+  return `${r.name}, ${slotName(r, s.slot)}`
+}
+
+export const slotCount = (r: Rack) => r.rows * r.cols - (r.hidden?.length ?? 0)
+
+/** Hidden slots do not count: slot 3 is the third one you see in the row. */
+export function slotName(r: Rack, slot: number): string {
+  const start = slot - (slot % r.cols)
+  return `row ${start / r.cols + 1}, slot ${slot - start + 1 - (r.hidden ?? []).filter((h) => h >= start && h < slot).length}`
 }

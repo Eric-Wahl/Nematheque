@@ -45,7 +45,7 @@ func (s *Server) routes() []route {
 
 		{"GET", "/racks", "Racks", "List racks", "", account, nil, nil, []Rack{}, (*call).listRacks},
 		{"POST", "/racks", "Racks", "Add a rack", "", account, nil, RackInput{}, Rack{}, (*call).createRack},
-		{"PUT", "/racks/{id}", "Racks", "Rename or resize a rack", "Spools that no longer fit move to the first free slots.", account, nil, RackInput{}, Rack{}, (*call).updateRack},
+		{"PUT", "/racks/{id}", "Racks", "Rename, resize or reshape a rack", "`hidden` lists the slots to leave out. Spools that no longer fit move to the first free slots.", account, nil, RackInput{}, Rack{}, (*call).updateRack},
 		{"DELETE", "/racks/{id}", "Racks", "Delete a rack", "Its spools stay in the inventory.", account, nil, nil, nil, (*call).deleteRack},
 
 		{"GET", "/wishlist", "Wishlist", "List wishes", "", account, nil, nil, []Wish{}, (*call).listWishes},

@@ -86,6 +86,8 @@ CREATE TABLE IF NOT EXISTS racks (
   cols INTEGER NOT NULL,
   position INTEGER NOT NULL DEFAULT 0
 );
+-- Added later than the table. Slots the real rack does not have, numbered like spools.slot.
+ALTER TABLE racks ADD COLUMN IF NOT EXISTS hidden INTEGER[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS racks_user ON racks(user_id);
 
 CREATE TABLE IF NOT EXISTS spools (

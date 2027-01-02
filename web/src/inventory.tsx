@@ -3,7 +3,7 @@ import { Check, LayoutGrid, List, Printer, QrCode, Rows3, SlidersHorizontal, Tra
 import { api, type Spool } from './api'
 import { colorKey, distance, FAMILY_SWATCH, hexToLch, isNeutral, lchToHex } from './color'
 import { RackView } from './racks'
-import { close, g, go, kg, LOW, maker, open, pref, racks, refresh, removeSpools, smooth, spools, title, toast, type Sheet as SheetT } from './store'
+import { close, g, go, kg, LOW, maker, open, pref, racks, refresh, removeSpools, slotCount, smooth, spools, title, toast, type Sheet as SheetT } from './store'
 import { Bar, Btn, Chip, Empty, FamilyPicker, Field, SearchBox, Segmented, Select, Sheet, Skeletons, Spin, useBusy } from './ui'
 
 // ---- filters ----
@@ -356,7 +356,7 @@ export function MoveSheet({ sheet }: { sheet: Extract<SheetT, { kind: 'move' }> 
     <Sheet title="Move to">
       <div class="menu">
         {racks.value?.map((r) => {
-          const free = r.rows * r.cols - (spools.value ?? []).filter((s) => s.rack_id === r.id && !sheet.ids.includes(s.id)).length
+          const free = slotCount(r) - (spools.value ?? []).filter((s) => s.rack_id === r.id && !sheet.ids.includes(s.id)).length
           return (
             <button key={r.id} type="button" disabled={busy || free < sheet.ids.length} onClick={() => move(r.id)}>
               {r.name}

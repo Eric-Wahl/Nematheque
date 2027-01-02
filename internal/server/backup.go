@@ -95,10 +95,10 @@ func (c *call) exportData() (any, error) {
 	// One snapshot, so that a change made meanwhile cannot split the file.
 	err := pgx.BeginTxFunc(c.ctx(), c.s.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		at, spoolAt := map[int64]int{}, map[int64]int{}
-		rows, err := tx.Query(c.ctx(), `SELECT id,name,rows,cols FROM racks WHERE user_id=$1 ORDER BY position,id`, c.user.ID)
+		rows, err := tx.Query(c.ctx(), `SELECT id,name,rows,cols,hidden FROM racks WHERE user_id=$1 ORDER BY position,id`, c.user.ID)
 		if out.Racks, err = collect(rows, err, func(r pgx.Rows) (k RackInput, err error) {
 			var id int64
-			err = r.Scan(&id, &k.Name, &k.Rows, &k.Cols)
+			err = r.Scan(&id, &k.Name, &k.Rows, &k.Cols, &k.Hidden)
 			at[id] = len(at)
 			return
 		}); err != nil {
@@ -402,7 +402,7 @@ func (c *call) importRacks(tx pgx.Tx, racks []RackInput) ([]int64, error) {
 		if err := k.validate(); err != nil {
 			return nil, invalid(fmt.Sprintf("Rack %d: %s", i+1, err))
 		}
-		if err := tx.QueryRow(c.ctx(), `INSERT INTO racks(user_id,name,rows,cols,position) VALUES($1,$2,$3,$4,$5) RETURNING id`, c.user.ID, k.Name, k.Rows, k.Cols, next+i).Scan(&ids[i]); err != nil {
+		if err := tx.QueryRow(c.ctx(), `INSERT INTO racks(user_id,name,rows,cols,hidden,position) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`, c.user.ID, k.Name, k.Rows, k.Cols, k.Hidden, next+i).Scan(&ids[i]); err != nil {
 			return nil, err
 		}
 	}
@@ -451,7 +451,7 @@ func (c *call) importSpools(tx pgx.Tx, in Export, filaments map[string]target, r
 				return refuse("its rack is not in the file")
 			}
 			k := in.Racks[*s.Rack]
-			if *s.Slot < 0 || *s.Slot >= k.Rows*k.Cols {
+			if *s.Slot < 0 || *s.Slot >= k.Rows*k.Cols || slices.Contains(k.Hidden, *s.Slot) {
 				return refuse("its place does not exist in " + k.Name)
 			}
 			place := strconv.Itoa(*s.Rack) + ":" + strconv.Itoa(*s.Slot)

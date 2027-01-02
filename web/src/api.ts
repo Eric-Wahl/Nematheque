@@ -55,7 +55,7 @@ export type Print = { id: number; title: string; description: string; url: strin
 
 export type Wish = Tinted & { id: number; quantity: number; priority: number; url: string; notes: string; price: number | null; created_at: string }
 export type Label = { spool_id: number; url: string; qr_size: number; qr_path: string }
-export type Rack = { id: number; name: string; rows: number; cols: number; position: number }
+export type Rack = { id: number; name: string; rows: number; cols: number; hidden?: number[]; position: number }
 export type User = { id: number; username: string; role: 'admin' | 'user'; disabled: boolean; created_at: string; two_factor: boolean; scan_opens: 'print' | 'weigh'; print_history: boolean }
 export type TwoFactor = { available: boolean; enabled: boolean; recovery_codes: number }
 export type TwoFactorSetup = { secret: string; uri: string; qr_size: number; qr_path: string }

@@ -194,7 +194,9 @@ input[type='color'] { width: 100%; height: 46px; padding: 5px; border: 0; border
 .tray.drop { position: sticky; bottom: calc(var(--nav) + 12px); display: block; padding: 20px; text-align: center; background: var(--raised); }
 .dragged { position: fixed; top: 0; left: 0; z-index: 20; pointer-events: none; filter: drop-shadow(0 8px 14px rgb(0 0 0 / .6)); }
 .mini { display: grid; gap: 4px; }
-.mini i { aspect-ratio: 1; border-radius: 4px; background: var(--raised); }
+.mini button { display: grid; place-items: center; min-width: 0; aspect-ratio: 1; border-radius: 5px; background: var(--raised); transition: background .15s; }
+.mini button[aria-pressed=false] { background: none; box-shadow: inset 0 0 0 1px #2c2c2c; }
+.mini .full::after { content: ''; width: 30%; aspect-ratio: 1; border-radius: 50%; background: var(--soft); }
 
 /* ---- lists ---- */
 .picks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
